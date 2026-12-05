@@ -140,10 +140,97 @@ end
     @test PT.model_docs(m) ==
           """
           ## A
-          - `aa2`
           - `aa` - aliases: `a`
+          - `aa2`
 
           ## B
           - `bb` - aliases: `b` and `b2`
           """ # sorted, multiple aliases, multiple schemas, multiple models for single schema
+end
+
+@testset "ModelRegistry deletion and dangling aliases" begin
+    spec = ModelSpec(; name = "target")
+    other = ModelSpec(; name = "other")
+    registry = ModelRegistry(Dict("target" => spec, "other" => other),
+        Dict("shortcut" => "target", "second" => "target", "keep" => "other"))
+    @test registry["shortcut"] === spec
+    @test delete!(registry, "shortcut") === registry
+    @test registry["second"] === spec
+    @test !haskey(registry, "shortcut")
+    delete!(registry, "target")
+    for key in ("target", "shortcut", "second")
+        @test !haskey(registry, key)
+        @test !(key in keys(registry))
+        @test get(registry, key, nothing) === nothing
+        @test_throws KeyError registry[key]
+    end
+    @test !haskey(registry.aliases, "second")
+    @test registry["keep"] === other
+    # The public aliases dictionary can also acquire dangling entries directly.
+    registry.aliases["missing"] = "absent"
+    @test !haskey(registry, "missing")
+    @test !("missing" in keys(registry))
+    @test get(registry, "missing", :default) === :default
+    @test_throws KeyError registry["missing"]
+    @test delete!(registry, "absent") === registry
+    @test keys(registry) == Set(["other", "keep"])
+end
+
+@testset "Preference validation is atomic across restarts" begin
+    # Use a separate environment so no developer or test-suite preferences are touched.
+    mktempdir() do dir
+        source = dirname(dirname(pathof(PT)))
+        project = "[deps]\nPromptingTools = \"670122d1-24a8-4d70-bfce-740807c42192\"\n"
+        write(joinpath(dir, "Project.toml"), project)
+        setup = "using Pkg; Pkg.offline(true); Pkg.develop(path=" * repr(source) *
+                "); Pkg.instantiate()"
+        run(addenv(
+            `$(Base.julia_cmd()) --startup-file=no --compiled-modules=no --project=$dir -e $setup`,
+            "JULIA_PKG_PRECOMPILE_AUTO" => "0"))
+        configure = raw"""
+        using PromptingTools, Test
+        const PT = PromptingTools
+        PT.set_preferences!("MODEL_CHAT" => "valid-before", "MAX_HISTORY_LENGTH" => 7,
+            "OPENAI_API_KEY" => "fixture-key")
+        path = joinpath(dirname(Base.active_project()), "LocalPreferences.toml")
+        before_disk = read(path, String)
+        before_runtime = (PT.MODEL_CHAT, PT.MAX_HISTORY_LENGTH, PT.OPENAI_API_KEY)
+        for invalid in ("MODEL_CHAT" => 4, "OPENAI_API_KEY" => 4,
+                "MAX_HISTORY_LENGTH" => -1, "MAX_HISTORY_LENGTH" => false,
+                "MAX_HISTORY_LENGTH" => 1.5, "MODEL_ALIASES" => Dict("bad" => 4),
+                "MODEL_ALIASES" => Dict(4 => "bad"),
+                "PROMPT_SCHEMA" => "NoSuchSchema", "PROMPT_SCHEMA" => "String")
+            @test_throws ArgumentError PT.set_preferences!("MODEL_CHAT" => "must-not-commit", invalid)
+            @test read(path, String) == before_disk
+            @test (PT.MODEL_CHAT, PT.MAX_HISTORY_LENGTH, PT.OPENAI_API_KEY) == before_runtime
+        end
+        @test_throws AssertionError PT.set_preferences!("MODEL_CHAT" => "must-not-commit",
+            "UNKNOWN_PREF" => "value")
+        @test read(path, String) == before_disk
+        @test PT.MODEL_CHAT == "valid-before"
+        """
+        verify = raw"""
+        using PromptingTools, Test
+        const PT = PromptingTools
+        @test PT.MODEL_CHAT == "valid-before"
+        @test PT.MAX_HISTORY_LENGTH == 7
+        @test PT.OPENAI_API_KEY == "fixture-key"
+        PT.set_preferences!("MODEL_CHAT" => "valid-after", "MODEL_EMBEDDING" => "embedding-after",
+            "MAX_HISTORY_LENGTH" => nothing, "MODEL_ALIASES" => Dict("fixture" => "gpt-4o"),
+            "PROMPT_SCHEMA" => "OpenAISchema")
+        @test PT.MODEL_CHAT == "valid-after"
+        @test isnothing(PT.MAX_HISTORY_LENGTH)
+        """
+        restart = raw"""
+        using PromptingTools, Test
+        @test PromptingTools.MODEL_CHAT == "valid-after"
+        @test PromptingTools.MODEL_EMBEDDING == "embedding-after"
+        @test isnothing(PromptingTools.MAX_HISTORY_LENGTH)
+        @test PromptingTools.MODEL_ALIASES["fixture"] == "gpt-4o"
+        @test PromptingTools.PROMPT_SCHEMA isa PromptingTools.OpenAISchema
+        """
+        for script in (configure, verify, restart)
+            @test success(`$(Base.julia_cmd()) --startup-file=no --compiled-modules=no --project=$dir -e $script`)
+        end
+    end
 end
