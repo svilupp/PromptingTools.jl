@@ -323,6 +323,25 @@ end
     @test usage.cost == 0.0  # Ollama is free
 end
 
+@testset "Null OpenAI usage fields" begin
+    for (schema, input, output, input_details, output_details) in (
+        (OpenAISchema(), :prompt_tokens, :completion_tokens,
+        :prompt_tokens_details, :completion_tokens_details),
+        (OpenAIResponseSchema(), :input_tokens, :output_tokens,
+        :input_tokens_details, :output_tokens_details))
+        resp = (;
+            response = Dict(:usage => Dict(input => 7, output => 3,
+            input_details => nothing, output_details => nothing)))
+        usage = extract_usage(schema, resp)
+        @test (usage.input_tokens, usage.output_tokens) == (7, 3)
+        @test (usage.cache_read_tokens, usage.reasoning_tokens) == (0, 0)
+        @test extract_usage(schema, (; response = Dict(:usage => nothing))) == TokenUsage()
+        if schema isa OpenAISchema
+            @test isempty(PromptingTools._extract_openai_extras!(Dict{Symbol, Any}(), resp))
+        end
+    end
+end
+
 @testset "extract_log_prob" begin
     @testset "With log probs" begin
         choice = Dict(

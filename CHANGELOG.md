@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Accept null usage and token detail objects in OpenAI-compatible responses.
 
 ### Updated
 

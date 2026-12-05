@@ -24,11 +24,11 @@ function _extract_openai_extras!(extras::Dict{Symbol, Any}, resp)
         extras[:system_fingerprint] = resp.response[:system_fingerprint]
     end
     ## Detailed usage stats (OpenAI caching, reasoning tokens, etc.)
-    if haskey(resp.response, :usage)
-        response_usage = resp.response[:usage]
+    response_usage = get(resp.response, :usage, nothing)
+    if !isnothing(response_usage)
         ## Prompt token details
-        if haskey(response_usage, :prompt_tokens_details)
-            details = response_usage[:prompt_tokens_details]
+        details = get(response_usage, :prompt_tokens_details, nothing)
+        if !isnothing(details)
             extras[:prompt_tokens_details] = details
             ## Unified keys for cross-provider compatibility
             haskey(details, :cached_tokens) &&
@@ -37,8 +37,8 @@ function _extract_openai_extras!(extras::Dict{Symbol, Any}, resp)
                 (extras[:audio_input_tokens] = details[:audio_tokens])
         end
         ## Completion token details
-        if haskey(response_usage, :completion_tokens_details)
-            details = response_usage[:completion_tokens_details]
+        details = get(response_usage, :completion_tokens_details, nothing)
+        if !isnothing(details)
             extras[:completion_tokens_details] = details
             ## Unified keys for cross-provider compatibility
             haskey(details, :reasoning_tokens) &&
@@ -68,7 +68,7 @@ Handles both snake_case and camelCase keys for compatibility with various OpenAI
 Extracts cache tokens, reasoning tokens, and audio tokens when available.
 """
 function extract_usage(::AbstractOpenAISchema, resp; model_id::String = "", elapsed::Float64 = 0.0)
-    usage_dict = get(resp.response, :usage, Dict())
+    usage_dict = something(get(resp.response, :usage, nothing), (;))
 
     # Core tokens (handle both snake_case and camelCase)
     input_tokens = get(usage_dict, :prompt_tokens,
@@ -80,7 +80,7 @@ function extract_usage(::AbstractOpenAISchema, resp; model_id::String = "", elap
     cache_read_tokens = 0
     audio_input = 0
     prompt_details = get(usage_dict, :prompt_tokens_details, Dict())
-    if !isempty(prompt_details) && !isnothing(prompt_details)
+    if !isnothing(prompt_details)
         cache_read_tokens = get(prompt_details, :cached_tokens, 0)
         audio_input = get(prompt_details, :audio_tokens, 0)
     end
@@ -89,7 +89,7 @@ function extract_usage(::AbstractOpenAISchema, resp; model_id::String = "", elap
     reasoning_tokens = 0
     audio_output = 0
     completion_details = get(usage_dict, :completion_tokens_details, Dict())
-    if !isempty(completion_details) && !isnothing(completion_details)
+    if !isnothing(completion_details)
         reasoning_tokens = get(completion_details, :reasoning_tokens, 0)
         audio_output = get(completion_details, :audio_tokens, 0)
     end
@@ -538,9 +538,8 @@ function aiembed(prompt_schema::AbstractOpenAISchema,
         model_id;
         http_kwargs,
         api_kwargs...)
-    tokens_prompt = haskey(r.response, :usage) ?
-                    get(
-        r.response[:usage], :prompt_tokens, get(r.response[:usage], :promptTokens, 0)) : 0
+    usage = something(get(r.response, :usage, nothing), (;))
+    tokens_prompt = get(usage, :prompt_tokens, get(usage, :promptTokens, 0))
     msg = DataMessage(;
         content = mapreduce(x -> postprocess(x[:embedding]), hcat, r.response[:data]),
         status = Int(r.status),
