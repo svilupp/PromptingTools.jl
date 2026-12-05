@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Responses generation and extraction now use the effective package OpenAI credential, while preserving explicit-key precedence.
 
 ### Updated
 

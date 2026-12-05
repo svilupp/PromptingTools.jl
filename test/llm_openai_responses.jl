@@ -235,6 +235,8 @@ end
     @test result.extras[:reasoning_content][2] == "Step 2: Reason"
 end
 
+include("regressions/responses_package_credential.jl")
+
 @testset "aiextract-OpenAIResponses" begin
     # Test structured extraction
 
