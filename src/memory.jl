@@ -292,6 +292,7 @@ function (mem::ConversationMemory)(
     # Add user message to memory first
     user_msg = UserMessage(prompt)
     push!(mem, user_msg)
+    !isnothing(last) && push!(context, user_msg)
 
     # Generate response with context
     response = aigenerate(context; return_all = true, kwargs...)

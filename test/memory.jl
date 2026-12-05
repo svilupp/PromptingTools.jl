@@ -173,6 +173,28 @@ end
     @test result.content == "Hello World!"
 end
 
+@testset "ConversationMemory pending prompt reaches provider" begin
+    schema = TestEchoOpenAISchema(;
+        response = Dict(
+        :choices => [Dict(:message => Dict(:content => "reply"))]))
+    register_model!(; name = "pending-memory-echo", schema)
+    try
+        for window in (nothing, 1, 3, 20)
+            mem = ConversationMemory()
+            mem("original"; model = "pending-memory-echo", verbose = false)
+            mem("fresh"; last = window, model = "pending-memory-echo", verbose = false)
+            @test last(schema.inputs) == Dict("role" => "user", "content" => "fresh")
+            @test count(m -> m["content"] == "fresh", schema.inputs) == 1
+            @test count(m -> isusermessage(m) && m.content == "fresh", mem.conversation) ==
+                  1
+            @test length(mem) == 4
+            @test last_output(mem) == "reply"
+        end
+    finally
+        delete!(PT.MODEL_REGISTRY, "pending-memory-echo")
+    end
+end
+
 @testset "ConversationMemory sample overlap identity" begin
     samples = AbstractMessage[
         AIMessage("one"; run_id = 22, sample_id = 1),
