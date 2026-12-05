@@ -29,7 +29,7 @@ MarkdownPromptingToolsExt = ["Markdown"]
 
 [compat]
 AbstractTrees = "0.4"
-Aqua = "0.7"
+Aqua = "0.8.19"
 Base64 = "<0.0.1, 1"
 Dates = "<0.0.1, 1"
 GoogleGenAI = "0.5"
