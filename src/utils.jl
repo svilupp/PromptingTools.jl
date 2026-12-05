@@ -572,12 +572,13 @@ If cost is already calculated in the usage struct, returns that value.
 """
 function call_cost(usage::TokenUsage)
     # If cost already calculated, return it
-    usage.cost > 0 && return usage.cost
+    (usage.cost > 0 || get(usage.extras, :cost_aggregated, false) === true) &&
+        return usage.cost
     # If no model_id, can't calculate
     isempty(usage.model_id) && return 0.0
     # Calculate with cache support
     call_cost_with_cache(
-        usage.input_tokens, usage.output_tokens,
+        _usage_cost_input_tokens(usage), usage.output_tokens,
         usage.cache_read_tokens, usage.cache_write_tokens,
         usage.model_id
     )
