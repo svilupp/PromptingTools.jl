@@ -88,6 +88,53 @@ using PromptingTools.CustomRetryLayer: enable_retry!, custom_retry_layer,
     RATE_LIMIT_STATE.paused_until = nothing
 end
 
+using Logging
+
+mutable struct ExtendCooldownLogger <: AbstractLogger
+    trigger::String
+    extended::Bool
+end
+Logging.min_enabled_level(::ExtendCooldownLogger) = Logging.Info
+Logging.shouldlog(::ExtendCooldownLogger, args...) = true
+Logging.catch_exceptions(::ExtendCooldownLogger) = false
+function Logging.handle_message(
+        logger::ExtendCooldownLogger, level, message, args...; kw...)
+    if !logger.extended && startswith(string(message), logger.trigger)
+        logger.extended = true
+        # Interleave at the exact point where the waiting task has observed the old delay.
+        pause_requests(1.0)
+    end
+end
+
+@testset "An extended cooldown guards initial and retry dispatches" begin
+    for retrying in (false, true)
+        attempts = Ref(0)
+        paused_at_dispatch = Ref(false)
+        handler = function (req; kw...)
+            attempts[] += 1
+            if retrying && attempts[] == 1
+                throw(HTTP.StatusError(429, req.method, req.target,
+                    HTTP.Response(429, ["retry-after" => "0.3"])))
+            end
+            paused_at_dispatch[] = is_paused()[1]
+            HTTP.Response(200)
+        end
+        layer = custom_retry_layer(handler)
+        logger = ExtendCooldownLogger(
+            retrying ? "All requests paused until" : "Request paused due", false)
+        Logging.with_logger(logger) do
+            retrying || pause_requests(0.3)
+            @test layer(HTTP.Request("GET", "/")).status == 200
+        end
+        @test logger.extended
+        @test !paused_at_dispatch[]
+        @test attempts[] == (retrying ? 2 : 1)
+        lock(RATE_LIMIT_STATE.mutex) do
+            RATE_LIMIT_STATE.paused_until = nothing
+        end
+    end
+end
+
 @testset "extract_retry_after" begin
     # Test case 1: retry-after-ms
     headers1 = Dict("retry-after-ms" => "2000")
