@@ -104,7 +104,8 @@ const ALLOWED_PREFERENCES = ["MISTRAL_API_KEY",
 """
     set_preferences!(pairs::Pair{String, <:Any}...)
 
-Set preferences for PromptingTools. See `?PREFERENCES` for more information. 
+Set preferences for PromptingTools. All values are validated before any preference or runtime setting is changed.
+Invalid values raise `ArgumentError`. See `?PREFERENCES` for more information.
 
 See also: `get_preferences`
 
@@ -116,14 +117,41 @@ PromptingTools.set_preferences!("OPENAI_API_KEY" => "key1", "MODEL_CHAT" => "cha
 ```
 """
 function set_preferences!(pairs::Pair{String, <:Any}...)
-    global ALLOWED_PREFERENCES
-    for (key, value) in pairs
+    # Validate the entire transaction before writing preferences or changing globals.
+    prepared = map(pairs) do pair
+        key, value = pair
         @assert key in ALLOWED_PREFERENCES "Unknown preference '$key'! (Allowed preferences: $(join(ALLOWED_PREFERENCES,", "))"
-        @set_preferences!(key=>value)
-        if key == "MODEL_ALIASES" || key == "PROMPT_SCHEMA"
-            # cannot change in the same session
-            continue
+        normalized = if key == "MODEL_ALIASES"
+            value isa AbstractDict &&
+            all(k isa AbstractString && v isa AbstractString for (k, v) in value) ||
+                throw(ArgumentError("MODEL_ALIASES must map strings to strings"))
+            Dict{String, String}(value)
+        elseif key == "MAX_HISTORY_LENGTH"
+            (isnothing(value) || (value isa Integer && !(value isa Bool) && value >= 0)) ||
+                throw(ArgumentError("MAX_HISTORY_LENGTH must be a nonnegative integer or nothing"))
+            isnothing(value) ? nothing : Int(value)
         else
+            value isa AbstractString ||
+                throw(ArgumentError("$key must be a string"))
+            String(value)
+        end
+        if key == "PROMPT_SCHEMA"
+            name = Symbol(normalized)
+            schema = isdefined(@__MODULE__, name) ? getproperty(@__MODULE__, name) : nothing
+            (schema isa Type && schema <: AbstractPromptSchema && applicable(schema)) ||
+                throw(ArgumentError("PROMPT_SCHEMA must name a constructible prompt schema"))
+            schema() # Reject a failing constructor before persisting the name.
+        end
+        key => normalized
+    end
+    # TOML has no null value; preserve the documented disabled-history setting.
+    persisted = map(prepared) do pair
+        first(pair) == "MAX_HISTORY_LENGTH" && isnothing(last(pair)) ?
+        first(pair) => "nothing" : pair
+    end
+    @set_preferences!(persisted...)
+    for (key, value) in prepared
+        if key != "MODEL_ALIASES" && key != "PROMPT_SCHEMA"
             setproperty!(@__MODULE__, Symbol(key), value)
         end
     end
@@ -278,8 +306,9 @@ See also: `push_conversation!`, `resize_conversation!`
 const CONV_HISTORY = Vector{Vector{<:Any}}()
 const CONV_HISTORY_LOCK = ReentrantLock()
 global MAX_HISTORY_LENGTH::Union{
-    Int, Nothing} = @load_preference("MAX_HISTORY_LENGTH",
-    default=5)
+    Int, Nothing} = let value = @load_preference("MAX_HISTORY_LENGTH", default=5)
+    value == "nothing" ? nothing : value
+end
 
 ## Model registry
 # A dictionary of model names and their specs (ie, name, costs per token, etc.)
@@ -1818,6 +1847,8 @@ function model_docs(m::ModelRegistry)
         push!(get!(() -> Vector{String}(), by_model, model), name)
     end
 
+    foreach(sort!, values(by_schema))
+    foreach(sort!, values(by_model))
     join(
         (
             """
@@ -1864,7 +1895,10 @@ const MODEL_REGISTRY = ModelRegistry(registry, aliases)
     keys(m::ModelRegistry)
 Returns all the model names and aliases that are available from the registry.
 """
-Base.keys(m::ModelRegistry) = Set((keys(m.registry)..., keys(m.aliases)...))
+function Base.keys(m::ModelRegistry)
+    Set((keys(m.registry)...,
+        (alias for (alias, target) in m.aliases if haskey(m.registry, target))...))
+end
 
 # We overload the getindex function to allow for lookup via model aliases
 function Base.getindex(registry::ModelRegistry, key::String)
@@ -1886,7 +1920,8 @@ function Base.setindex!(registry::ModelRegistry, value::ModelSpec, key::String)
     registry.registry[key] = value
 end
 function Base.haskey(registry::ModelRegistry, key::String)
-    haskey(registry.registry, key) || haskey(registry.aliases, key)
+    haskey(registry.registry, key) ||
+        (haskey(registry.aliases, key) && haskey(registry.registry, registry.aliases[key]))
 end
 function Base.get(registry::ModelRegistry, key::String, default)
     if haskey(registry, key)
@@ -1896,8 +1931,11 @@ function Base.get(registry::ModelRegistry, key::String, default)
     end
 end
 function Base.delete!(registry::ModelRegistry, key::String)
-    haskey(registry.registry, key) && delete!(registry.registry, key)
-    haskey(registry.aliases, key) && delete!(registry.aliases, key)
+    if haskey(registry.registry, key)
+        delete!(registry.registry, key)
+        filter!(pair -> last(pair) != key, registry.aliases)
+    end
+    delete!(registry.aliases, key)
     return registry
 end
 

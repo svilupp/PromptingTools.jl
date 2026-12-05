@@ -36,7 +36,7 @@ end
 
 @testset "load_templates!" begin
     load_templates!()
-    PT.TEMPLATE_PATH = PT.TEMPLATE_PATH[[1]] # reset
+    resize!(PT.TEMPLATE_PATH, 1) # reset
     dir_name = joinpath(tempdir(), "templates")
     mkpath(dir_name)
     load_templates!(dir_name)
@@ -48,7 +48,7 @@ end
     @test length(PT.TEMPLATE_PATH) == 2
     @test PT.TEMPLATE_PATH[2] == dir_name
     # reset to normal
-    PT.TEMPLATE_PATH = PT.TEMPLATE_PATH[[1]] # reset
+    resize!(PT.TEMPLATE_PATH, 1) # reset
 end
 
 @testset "create_template" begin
@@ -120,4 +120,75 @@ end
     schema3 = TestEchoOpenAISchema(; response, status = 200)
     msg = aiclassify(schema3, template_name; it = "Is this correct?")
     @test schema3.inputs == expected_template_rendered
+end
+
+@testset "Template overrides update traced metadata" begin
+    old_store = copy(PT.TEMPLATE_STORE)
+    old_metadata = copy(PT.TEMPLATE_METADATA)
+    try
+        mktempdir() do dir
+            for version in ("v1", "v2")
+                folder = mkpath(joinpath(dir, version))
+                PT.save_template(joinpath(folder, "OverrideVersion.json"),
+                    [UserMessage("payload $version")]; version)
+                load_templates!(folder; remember_path = false)
+            end
+            schema = TestEchoOpenAISchema(;
+                response = Dict(
+                :choices => [Dict(:message => Dict(:content => "reply"))]))
+            traced = aigenerate(PT.TracerSchema(schema), :OverrideVersion; verbose = false)
+            @test last(schema.inputs)["content"] == "payload v2"
+            @test PT.meta(traced)[:template_version] == "v2"
+            @test PT.meta(traced)[:template_name] == :OverrideVersion
+            @test count(m -> m.name == :OverrideVersion, PT.TEMPLATE_METADATA) == 1
+            @test only(aitemplates(:OverrideVersion)).user_preview == "payload v2"
+            # An unrelated template and metadata survive the override.
+            @test PT.TEMPLATE_STORE[:JudgeIsItTrue] == old_store[:JudgeIsItTrue]
+            @test only(aitemplates(:JudgeIsItTrue)) ==
+                  only(filter(m -> m.name == :JudgeIsItTrue, old_metadata))
+        end
+    finally
+        empty!(PT.TEMPLATE_STORE)
+        merge!(PT.TEMPLATE_STORE, old_store)
+        empty!(PT.TEMPLATE_METADATA)
+        append!(PT.TEMPLATE_METADATA, old_metadata)
+    end
+end
+
+@testset "Template reload publishes only complete loads" begin
+    old_paths = copy(PT.TEMPLATE_PATH)
+    try
+        mktempdir() do dir
+            PT.save_template(joinpath(dir, "aValid.json"), [UserMessage("new")]; version = "2")
+            write(joinpath(dir, "zBroken.json"), "[")
+            prior = [UserMessage("known good")]
+            prior_meta = PT.build_template_metadata(prior, :Prior)
+            for remove in (false, true)
+                store = Dict{Symbol, Any}(:Prior => prior)
+                metadata_store = [prior_meta]
+                @test_throws Exception load_templates!(dir; remove_templates = remove,
+                    store, metadata_store)
+                @test store == Dict(:Prior => prior)
+                @test metadata_store == [prior_meta]
+                @test PT.TEMPLATE_PATH == old_paths
+            end
+            rm(joinpath(dir, "zBroken.json"))
+            for remove in (false, true)
+                store = Dict{Symbol, Any}(:Prior => prior)
+                metadata_store = [prior_meta]
+                load_templates!(dir; remove_templates = remove, remember_path = false,
+                    store, metadata_store)
+                @test store[:aValid] == [UserMessage("new")]
+                @test haskey(store, :Prior) == !remove
+                @test length(metadata_store) == (remove ? 1 : 2)
+                @test only(filter(m -> m.name == :aValid, metadata_store)).version == "2"
+            end
+            load_templates!(dir; store = Dict{Symbol, Any}(),
+                metadata_store = AITemplateMetadata[])
+            @test dir in PT.TEMPLATE_PATH
+        end
+    finally
+        empty!(PT.TEMPLATE_PATH)
+        append!(PT.TEMPLATE_PATH, old_paths)
+    end
 end
