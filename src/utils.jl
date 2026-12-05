@@ -449,12 +449,14 @@ end
 function call_cost(conv::AbstractVector, model::String = "")
     sum_ = 0.0
     visited_runs = Set{Int}()
-    for msg in conv
-        if hasproperty(msg, :run_id) &&
-           (isnothing(msg.run_id) || (msg.run_id ∉ visited_runs))
-            sum_ += call_cost(msg, model)
+    for item in conv
+        msg = istracermessage(item) ? unwrap(item) : item
+        (hasproperty(msg, :cost) && hasproperty(msg, :run_id)) || continue
+        if !isnothing(msg.run_id)
+            msg.run_id in visited_runs && continue
             push!(visited_runs, msg.run_id)
         end
+        sum_ += call_cost(msg, model)
     end
     return sum_
 end

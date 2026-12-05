@@ -247,9 +247,12 @@ function Base.append!(mem::ConversationMemory, msgs::Vector{<:AbstractMessage})
         msg = msgs[idx]
 
         # Find matching message in memory based on run_id if present
-        match_idx = if hasproperty(msg, :run_id)
-            findlast(
-                m -> hasproperty(m, :run_id) && m.run_id == msg.run_id, @view(mem.conversation[run_id_indices]))
+        match_idx = if hasproperty(msg, :run_id) && !isnothing(msg.run_id)
+            findlast(@view(mem.conversation[run_id_indices])) do m
+                m.run_id == msg.run_id &&
+                    (hasproperty(m, :sample_id) ? m.sample_id : nothing) ==
+                    (hasproperty(msg, :sample_id) ? msg.sample_id : nothing)
+            end
         else
             findlast(m -> m == msg, mem.conversation)
         end
@@ -289,6 +292,7 @@ function (mem::ConversationMemory)(
     # Add user message to memory first
     user_msg = UserMessage(prompt)
     push!(mem, user_msg)
+    !isnothing(last) && push!(context, user_msg)
 
     # Generate response with context
     response = aigenerate(context; return_all = true, kwargs...)

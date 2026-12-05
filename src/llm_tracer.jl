@@ -125,7 +125,7 @@ end
 
 Finalizes the calltracer by saving the provided conversation `msg_or_conv` to the disk.
 
-Default path is `LOG_DIR/conversation__<first_msg_hash>__<time_received_str>.json`, 
+Default path is `LOG_DIR/conversation__<first_msg_hash>__<time_received_str>__<unique_suffix>.json`,
  where `LOG_DIR` is set by user preferences or ENV variable (defaults to `log/` in current working directory).
 
 If you want to change the logging directory or the exact file name to log with, you can provide the following arguments to `tracer_kwargs`:
@@ -159,20 +159,35 @@ function finalize_tracer(
 
     # Log the conversation to disk, 
     log_dir = get(tracer, :log_dir, LOG_DIR)
-    path = if haskey(tracer, :log_file_path)
-        ## take the provided log file path
-        tracer.log_file_path
+    if haskey(tracer, :log_file_path)
+        ## Explicit paths retain the caller's overwrite behavior.
+        path = tracer.log_file_path
+        mkpath(dirname(path))
+        save_conversation(path, conv)
     else
-        ## save by hash of the first convo message + timestamp
         first_msg_hash = hash(first(conv).content)
         time_received_str = Dates.format(
             time_received, dateformat"YYYYmmdd_HHMMSS")
-        path = joinpath(
-            log_dir,
-            "conversation__$(first_msg_hash)__$(time_received_str).json")
+        mkpath(log_dir)
+        while true
+            suffix = basename(tempname(log_dir; cleanup = false))
+            path = joinpath(log_dir,
+                "conversation__$(first_msg_hash)__$(time_received_str)__$(suffix).json")
+            io = try
+                Base.Filesystem.open(path,
+                    Base.JL_O_WRONLY | Base.JL_O_CREAT | Base.JL_O_EXCL, 0o600)
+            catch err
+                err isa Base.IOError && err.code == Base.UV_EEXIST && continue
+                rethrow()
+            end
+            try
+                save_conversation(io, conv)
+            finally
+                close(io)
+            end
+            break
+        end
     end
-    mkpath(dirname(path))
-    save_conversation(path, conv)
     return is_vector ? conv : first(conv)
 end
 

@@ -6,6 +6,19 @@ using PromptingTools: TokenUsage, total_tokens, extract_usage, call_cost_with_ca
                       ToolMessage, OpenAISchema, AnthropicSchema, OllamaSchema,
                       GoogleOpenAISchema, OpenAIResponseSchema
 
+@testset "Anthropic bills ordinary inputs, cache reads and writes independently" begin
+    model = "claude-sonnet-4-20250514"
+    rate = PromptingTools.MODEL_REGISTRY[model].cost_of_token_prompt
+    price(reads, writes) = extract_usage(AnthropicSchema(),
+        (;
+            response = Dict(:usage => Dict(:input_tokens => 100, :output_tokens => 5,
+            :cache_read_input_tokens => reads, :cache_creation_input_tokens => writes)));
+        model_id = model).cost
+    discounts = get_cache_discounts(model)
+    @test price(200, 0) - price(0, 0) ≈ 200rate * (1 - discounts.read_discount)
+    @test price(200, 30) - price(200, 0) ≈ 30rate * (1 + discounts.write_premium)
+end
+
 @testset "TokenUsage" begin
     @testset "Construction and defaults" begin
         usage = TokenUsage()
@@ -36,7 +49,7 @@ using PromptingTools: TokenUsage, total_tokens, extract_usage, call_cost_with_ca
         @test usage.cache_read_tokens == 30
         @test usage.cache_write_tokens == 20
         @test usage.reasoning_tokens == 10
-        @test total_tokens(usage) == 100 + 50 + 30 + 20 + 10
+        @test total_tokens(usage) == 100 + 50
         @test usage.model_id == "gpt-4o"
         @test usage.cost == 0.001
         @test usage.elapsed == 1.5
@@ -321,6 +334,56 @@ end
     @test usage.input_tokens == 100
     @test usage.output_tokens == 50
     @test usage.cost == 0.0  # Ollama is free
+end
+
+@testset "Distinct provider totals survive mixed aggregation" begin
+    raw = Dict(:prompt_tokens => 100, :completion_tokens => 50, :total_tokens => 150,
+        :prompt_tokens_details => Dict(:cached_tokens => 80),
+        :completion_tokens_details => Dict(:reasoning_tokens => 20))
+    chat = extract_usage(OpenAISchema(), (; response = Dict(:usage => raw)))
+    responses = extract_usage(OpenAIResponseSchema(),
+        (;
+            response = Dict(:usage =>
+            Dict(:input_tokens => 100, :output_tokens => 50,
+                :input_tokens_details => Dict(:cached_tokens => 80),
+                :output_tokens_details => Dict(:reasoning_tokens => 20)))))
+    claude = extract_usage(AnthropicSchema(),
+        (;
+            response = Dict(:usage =>
+            Dict(:input_tokens => 100, :output_tokens => 50,
+                :cache_read_input_tokens => 80, :cache_creation_input_tokens => 10))))
+    google = extract_usage(PromptingTools.GoogleSchema(),
+        (;
+            usage_metadata =
+        (; promptTokenCount = 100, candidatesTokenCount = 50,
+            cachedContentTokenCount = 80,
+            thoughtsTokenCount = 12, totalTokenCount = 162)))
+    @test total_tokens.([chat, responses, claude, google]) == [150, 150, 240, 162]
+    @test total_tokens(TokenUsage(input_tokens = 100, extras = Dict(:raw_usage =>
+        Dict("total_tokens" => 111)))) == 111
+    @test total_tokens(TokenUsage(input_tokens = 100, extras = Dict(:raw_usage =>
+        (; input_tokens = 100)))) == 100
+    @test total_tokens(chat + responses + claude + google) == 702
+    @test total_tokens(google + (claude + chat) + responses) == 702
+end
+
+@testset "Null OpenAI usage fields" begin
+    for (schema, input, output, input_details, output_details) in (
+        (OpenAISchema(), :prompt_tokens, :completion_tokens,
+        :prompt_tokens_details, :completion_tokens_details),
+        (OpenAIResponseSchema(), :input_tokens, :output_tokens,
+        :input_tokens_details, :output_tokens_details))
+        resp = (;
+            response = Dict(:usage => Dict(input => 7, output => 3,
+            input_details => nothing, output_details => nothing)))
+        usage = extract_usage(schema, resp)
+        @test (usage.input_tokens, usage.output_tokens) == (7, 3)
+        @test (usage.cache_read_tokens, usage.reasoning_tokens) == (0, 0)
+        @test extract_usage(schema, (; response = Dict(:usage => nothing))) == TokenUsage()
+        if schema isa OpenAISchema
+            @test isempty(PromptingTools._extract_openai_extras!(Dict{Symbol, Any}(), resp))
+        end
+    end
 end
 
 @testset "GPT-6 long-input rates" begin
