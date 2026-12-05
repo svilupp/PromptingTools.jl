@@ -162,6 +162,8 @@ end
     @test schema.inputs.instructions == "Test instructions"
 end
 
+include("regressions/responses_templates.jl")
+
 @testset "Response content extraction" begin
     # Test extraction of content from various response formats
 
