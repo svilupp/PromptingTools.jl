@@ -140,12 +140,40 @@ end
     @test PT.model_docs(m) ==
           """
           ## A
-          - `aa2`
           - `aa` - aliases: `a`
+          - `aa2`
 
           ## B
           - `bb` - aliases: `b` and `b2`
           """ # sorted, multiple aliases, multiple schemas, multiple models for single schema
+end
+
+@testset "ModelRegistry deletion and dangling aliases" begin
+    spec = ModelSpec(; name = "target")
+    other = ModelSpec(; name = "other")
+    registry = ModelRegistry(Dict("target" => spec, "other" => other),
+        Dict("shortcut" => "target", "second" => "target", "keep" => "other"))
+    @test registry["shortcut"] === spec
+    @test delete!(registry, "shortcut") === registry
+    @test registry["second"] === spec
+    @test !haskey(registry, "shortcut")
+    delete!(registry, "target")
+    for key in ("target", "shortcut", "second")
+        @test !haskey(registry, key)
+        @test !(key in keys(registry))
+        @test get(registry, key, nothing) === nothing
+        @test_throws KeyError registry[key]
+    end
+    @test !haskey(registry.aliases, "second")
+    @test registry["keep"] === other
+    # The public aliases dictionary can also acquire dangling entries directly.
+    registry.aliases["missing"] = "absent"
+    @test !haskey(registry, "missing")
+    @test !("missing" in keys(registry))
+    @test get(registry, "missing", :default) === :default
+    @test_throws KeyError registry["missing"]
+    @test delete!(registry, "absent") === registry
+    @test keys(registry) == Set(["other", "keep"])
 end
 
 @testset "Preference validation is atomic across restarts" begin
