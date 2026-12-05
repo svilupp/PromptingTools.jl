@@ -87,3 +87,121 @@ end
     # clean up
     empty!(CONV_HISTORY)
 end
+
+# A provider gate makes the begin/new-chat/finish schedules deterministic.
+struct HistoryGateSchema <: PT.AbstractOpenAISchema
+    begun::Channel{Vector{String}}
+    gates::Dict{String, Channel{Nothing}}
+end
+function OpenAI.create_chat(schema::HistoryGateSchema, key::AbstractString,
+        model::AbstractString, conversation; kwargs...)
+    input = String[m["content"] for m in conversation if m["role"] == "user"]
+    label = last(input)
+    if haskey(schema.gates, label)
+        put!(schema.begun, input)
+        take!(schema.gates[label])
+    end
+    return (; status = 200,
+        response = Dict(:choices => [Dict(:message => Dict(:content => "reply-$label"))]))
+end
+
+@testset "History macro ownership and stale turns" begin
+    old_history = copy(CONV_HISTORY)
+    old_limit = PT.MAX_HISTORY_LENGTH
+    begun = Channel{Vector{String}}(8)
+    gates = Dict(label => Channel{Nothing}(1) for label in ("P", "Q"))
+    PT.register_model!(; name = "historygate", schema = HistoryGateSchema(begun, gates))
+    users(conv) = [m.content for m in conv if PT.isusermessage(m)]
+    function next_input()
+        timedwait(() -> isready(begun), 10) == :ok || error("Provider gate did not begin")
+        return take!(begun)
+    end
+    try
+        # Both new-chat macros leave a pending reply attached to the older slot.
+        for async_new in (false, true), async_reply in (false, true)
+
+            empty!(CONV_HISTORY)
+            ai"A"historygate
+            pending = async_reply ? aai!"P"historygate :
+                      Threads.@spawn(ai!"P"historygate)
+            @test next_input() == ["A", "P"]
+            async_new ? fetch(aai"B"historygate) : ai"B"historygate
+            put!(gates["P"], nothing)
+            @test fetch(pending).content == "reply-P"
+            @test users(CONV_HISTORY[1]) == ["A", "P"]
+            @test users(CONV_HISTORY[2]) == ["B"]
+        end
+        # A second reply begun from the same turn cannot overwrite the first.
+        for async_reply in (false, true)
+            empty!(CONV_HISTORY)
+            ai"A"historygate
+            first_reply = aai!"P"historygate
+            @test next_input() == ["A", "P"]
+            second_reply = async_reply ? aai!"Q"historygate :
+                           Threads.@spawn(ai!"Q"historygate)
+            @test next_input() == ["A", "Q"]
+            put!(gates["P"], nothing)
+            @test fetch(first_reply).content == "reply-P"
+            put!(gates["Q"], nothing)
+            @test_throws TaskFailedException fetch(second_reply)
+            @test second_reply.exception isa ArgumentError
+            @test occursin("Conversation changed", sprint(showerror, second_reply.exception))
+            @test users(only(CONV_HISTORY)) == ["A", "P"]
+        end
+        # A reply for an evicted conversation must fail without changing its replacement.
+        for async_new in (false, true), async_reply in (false, true)
+
+            empty!(CONV_HISTORY)
+            PT.MAX_HISTORY_LENGTH = 1
+            ai"A"historygate
+            pending = async_reply ? aai!"P"historygate :
+                      Threads.@spawn(ai!"P"historygate)
+            @test next_input() == ["A", "P"]
+            async_new ? fetch(aai"B"historygate) : ai"B"historygate
+            put!(gates["P"], nothing)
+            @test_throws TaskFailedException fetch(pending)
+            @test pending.exception isa ArgumentError
+            @test users(only(CONV_HISTORY)) == ["B"]
+        end
+        # Evicting an older slot may shift the retained target's index.
+        empty!(CONV_HISTORY)
+        PT.MAX_HISTORY_LENGTH = 2
+        ai"older"historygate
+        ai"A"historygate
+        pending = aai!"P"historygate
+        @test next_input() == ["A", "P"]
+        fetch(aai"B"historygate)
+        put!(gates["P"], nothing)
+        @test fetch(pending).content == "reply-P"
+        @test users(CONV_HISTORY[1]) == ["A", "P"]
+        @test users(CONV_HISTORY[2]) == ["B"]
+        # Direct edits of a retained vector also invalidate its captured turn.
+        empty!(CONV_HISTORY)
+        ai"A"historygate
+        pending = aai!"P"historygate
+        @test next_input() == ["A", "P"]
+        lock(PT.CONV_HISTORY_LOCK) do
+            push!(last(CONV_HISTORY), UserMessage("external edit"))
+        end
+        put!(gates["P"], nothing)
+        @test_throws TaskFailedException fetch(pending)
+        @test pending.exception isa ArgumentError
+        @test users(only(CONV_HISTORY)) == ["A", "external edit"]
+        # Serialized continuation is the positive control and retains all turns.
+        PT.MAX_HISTORY_LENGTH = old_limit
+        empty!(CONV_HISTORY)
+        ai"A"historygate
+        for label in ("P", "Q")
+            pending = label == "P" ? aai!"P"historygate : aai!"Q"historygate
+            @test last(next_input()) == label
+            put!(gates[label], nothing)
+            @test fetch(pending).content == "reply-$label"
+        end
+        @test users(only(CONV_HISTORY)) == ["A", "P", "Q"]
+    finally
+        PT.MAX_HISTORY_LENGTH = old_limit
+        empty!(CONV_HISTORY)
+        append!(CONV_HISTORY, old_history)
+        delete!(PT.MODEL_REGISTRY, "historygate")
+    end
+end

@@ -343,6 +343,7 @@ function aigenerate(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT
         enable_websearch::Bool = false,
         model::AbstractString = MODEL_CHAT,
         return_all::Bool = false,
+        dry_run::Bool = false,
         verbose::Bool = true,
         api_key::AbstractString = "",
         streamcallback::Any = nothing,
@@ -358,6 +359,10 @@ function aigenerate(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT
 
     # Process the prompt to get input and instructions using unified render
     rendered = render(schema, prompt; no_system_message, kwargs...)
+    if dry_run
+        return finalize_outputs(prompt, rendered, nothing;
+            return_all, dry_run, no_system_message, kwargs...)
+    end
 
     # Prepare tools if web search is enabled
     tools = Any[]
@@ -478,6 +483,7 @@ function aiextract(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT_
         return_type::Union{Type, AbstractTool},
         model::AbstractString = MODEL_CHAT,
         return_all::Bool = false,
+        dry_run::Bool = false,
         api_key::AbstractString = "",
         verbose::Bool = true,
         strict::Union{Nothing, Bool} = true,
@@ -493,6 +499,10 @@ function aiextract(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT_
 
     # Process the prompt
     rendered = render(schema, prompt; no_system_message, kwargs...)
+    if dry_run
+        return finalize_outputs(prompt, rendered, nothing;
+            return_all, dry_run, no_system_message, kwargs...)
+    end
 
     # Use existing tool_call_signature utility to generate JSON schema
     # Note: Responses API text.format only supports a single schema, unlike Chat Completions tools
