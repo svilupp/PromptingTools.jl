@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- AgentTools retry exhaustion now raises the documented budget error with `throw=true`.
 
 ### Updated
 
