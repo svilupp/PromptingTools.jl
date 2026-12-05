@@ -65,7 +65,8 @@ function extract_usage(::AbstractAnthropicSchema, resp; model_id::String = "", e
 
     # Calculate cost with cache adjustments
     cost = call_cost_with_cache(
-        input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, model_id)
+        input_tokens + cache_read_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+        model_id)
 
     TokenUsage(;
         input_tokens, output_tokens,

@@ -52,27 +52,18 @@ function render(schema::AbstractGoogleSchema,
 
     ## Merge any subsequent UserMessages
     merged_conversation = Dict{Symbol, Any}[]
-    # run n-1 times, look at the current item and the next one
-    i = 1
-    while i <= (length(conversation) - 1)
-        next_i = i + 1
-        if conversation[i][:role] == "user" && conversation[next_i][:role] == "user"
-            ## Concat the user messages to together, put two newlines
-            txt1 = conversation[i][:parts][1]["text"]
-            txt2 = conversation[next_i][:parts][1]["text"]
+    for message in conversation
+        if !isempty(merged_conversation) && message[:role] == "user" &&
+           merged_conversation[end][:role] == "user"
+            txt1 = merged_conversation[end][:parts][1]["text"]
+            txt2 = message[:parts][1]["text"]
             merged_text = isempty(txt1) || isempty(txt2) ? txt1 * txt2 :
                           txt1 * "\n\n" * txt2
-            new_msg = Dict(:role => "user", :parts => [Dict("text" => merged_text)])
-            push!(merged_conversation, new_msg)
-            i += 2
+            merged_conversation[end] = Dict(:role => "user",
+                :parts => [Dict("text" => merged_text)])
         else
-            push!(merged_conversation, conversation[i])
-            i += 1
+            push!(merged_conversation, message)
         end
-    end
-    ## Add last message
-    if i == length(conversation)
-        push!(merged_conversation, conversation[end])
     end
 
     # Return both conversation and system instruction
@@ -134,6 +125,7 @@ function extract_usage(::AbstractGoogleSchema, resp; model_id::String = "", elap
     input_tokens = 0
     output_tokens = 0
     cache_read_tokens = 0
+    extras = Dict{Symbol, Any}()
 
     # Extract from usage_metadata if it exists (GoogleGenAI.jl response structure)
     if hasproperty(resp, :usage_metadata) && !isnothing(resp.usage_metadata)
@@ -142,6 +134,9 @@ function extract_usage(::AbstractGoogleSchema, resp; model_id::String = "", elap
         input_tokens = get(usage_meta, :promptTokenCount, 0)
         output_tokens = get(usage_meta, :candidatesTokenCount, 0)
         cache_read_tokens = get(usage_meta, :cachedContentTokenCount, 0)
+        extras[:total_tokens] = get(usage_meta, :totalTokenCount,
+            input_tokens + output_tokens + get(usage_meta, :thoughtsTokenCount, 0) +
+            get(usage_meta, :toolUsePromptTokenCount, 0))
     end
 
     # Calculate cost (many Google models are free, so this may be 0)
@@ -151,7 +146,7 @@ function extract_usage(::AbstractGoogleSchema, resp; model_id::String = "", elap
         input_tokens, output_tokens,
         cache_read_tokens,
         model_id, cost, elapsed,
-        extras = Dict{Symbol, Any}()
+        extras
     )
 end
 
@@ -285,7 +280,7 @@ function aigenerate(prompt_schema::AbstractGoogleSchema, prompt::ALLOWED_PROMPT_
             conv_rendered;
             system_instruction,
             http_kwargs,
-            api_kwargs...)
+            api_kwargs)
 
         content = r.text |> strip
 
