@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Responses requests now preserve role-ordered local user and assistant history instead of sending only the last user turn.
 
 ### Updated
 
