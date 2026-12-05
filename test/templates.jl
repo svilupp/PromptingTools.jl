@@ -36,7 +36,7 @@ end
 
 @testset "load_templates!" begin
     load_templates!()
-    PT.TEMPLATE_PATH = PT.TEMPLATE_PATH[[1]] # reset
+    resize!(PT.TEMPLATE_PATH, 1) # reset
     dir_name = joinpath(tempdir(), "templates")
     mkpath(dir_name)
     load_templates!(dir_name)
@@ -48,7 +48,7 @@ end
     @test length(PT.TEMPLATE_PATH) == 2
     @test PT.TEMPLATE_PATH[2] == dir_name
     # reset to normal
-    PT.TEMPLATE_PATH = PT.TEMPLATE_PATH[[1]] # reset
+    resize!(PT.TEMPLATE_PATH, 1) # reset
 end
 
 @testset "create_template" begin
@@ -120,4 +120,42 @@ end
     schema3 = TestEchoOpenAISchema(; response, status = 200)
     msg = aiclassify(schema3, template_name; it = "Is this correct?")
     @test schema3.inputs == expected_template_rendered
+end
+
+@testset "Template reload publishes only complete loads" begin
+    old_paths = copy(PT.TEMPLATE_PATH)
+    try
+        mktempdir() do dir
+            PT.save_template(joinpath(dir, "aValid.json"), [UserMessage("new")]; version = "2")
+            write(joinpath(dir, "zBroken.json"), "[")
+            prior = [UserMessage("known good")]
+            prior_meta = PT.build_template_metadata(prior, :Prior)
+            for remove in (false, true)
+                store = Dict{Symbol, Any}(:Prior => prior)
+                metadata_store = [prior_meta]
+                @test_throws Exception load_templates!(dir; remove_templates = remove,
+                    store, metadata_store)
+                @test store == Dict(:Prior => prior)
+                @test metadata_store == [prior_meta]
+                @test PT.TEMPLATE_PATH == old_paths
+            end
+            rm(joinpath(dir, "zBroken.json"))
+            for remove in (false, true)
+                store = Dict{Symbol, Any}(:Prior => prior)
+                metadata_store = [prior_meta]
+                load_templates!(dir; remove_templates = remove, remember_path = false,
+                    store, metadata_store)
+                @test store[:aValid] == [UserMessage("new")]
+                @test haskey(store, :Prior) == !remove
+                @test length(metadata_store) == (remove ? 1 : 2)
+                @test only(filter(m -> m.name == :aValid, metadata_store)).version == "2"
+            end
+            load_templates!(dir; store = Dict{Symbol, Any}(),
+                metadata_store = AITemplateMetadata[])
+            @test dir in PT.TEMPLATE_PATH
+        end
+    finally
+        empty!(PT.TEMPLATE_PATH)
+        append!(PT.TEMPLATE_PATH, old_paths)
+    end
 end
