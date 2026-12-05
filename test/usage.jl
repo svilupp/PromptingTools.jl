@@ -6,6 +6,19 @@ using PromptingTools: TokenUsage, total_tokens, extract_usage, call_cost_with_ca
                       ToolMessage, OpenAISchema, AnthropicSchema, OllamaSchema,
                       GoogleOpenAISchema, OpenAIResponseSchema
 
+@testset "Anthropic bills ordinary inputs, cache reads and writes independently" begin
+    model = "claude-sonnet-4-20250514"
+    rate = PromptingTools.MODEL_REGISTRY[model].cost_of_token_prompt
+    price(reads, writes) = extract_usage(AnthropicSchema(),
+        (;
+            response = Dict(:usage => Dict(:input_tokens => 100, :output_tokens => 5,
+            :cache_read_input_tokens => reads, :cache_creation_input_tokens => writes)));
+        model_id = model).cost
+    discounts = get_cache_discounts(model)
+    @test price(200, 0) - price(0, 0) ≈ 200rate * (1 - discounts.read_discount)
+    @test price(200, 30) - price(200, 0) ≈ 30rate * (1 + discounts.write_premium)
+end
+
 @testset "TokenUsage" begin
     @testset "Construction and defaults" begin
         usage = TokenUsage()
