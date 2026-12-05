@@ -6,6 +6,9 @@ using PromptingTools: TokenUsage, total_tokens, extract_usage, call_cost_with_ca
                       ToolMessage, OpenAISchema, AnthropicSchema, OllamaSchema,
                       GoogleOpenAISchema, OpenAIResponseSchema
 
+include("regressions/nullable_provider_totals.jl")
+include("regressions/anthropic_usage_cost_aggregation.jl")
+
 @testset "Anthropic bills ordinary inputs, cache reads and writes independently" begin
     model = "claude-sonnet-4-20250514"
     rate = PromptingTools.MODEL_REGISTRY[model].cost_of_token_prompt

@@ -90,6 +90,27 @@ function get_cache_discounts(model_id::String; schema::Union{Nothing, AbstractPr
     return (read_discount = 0.0, write_premium = 0.0)
 end
 
+"Normalize disjoint provider input buckets for the inclusive cache-cost calculator."
+function _usage_cost_input_tokens(usage::TokenUsage)
+    raw = get(usage.extras, :raw_usage, nothing)
+    if raw isa Union{AbstractDict, NamedTuple}
+        has_counter(key) = haskey(raw, key) ||
+                           (raw isa AbstractDict && haskey(raw, string(key)))
+        if has_counter(:cache_read_input_tokens) ||
+           has_counter(:cache_creation_input_tokens)
+            return usage.input_tokens + usage.cache_read_tokens
+        elseif has_counter(:prompt_tokens) || has_counter(:promptTokens) ||
+               has_counter(:promptTokenCount)
+            return usage.input_tokens
+        end
+    end
+    spec = get(MODEL_REGISTRY, usage.model_id, nothing)
+    disjoint = isnothing(spec) || isnothing(spec.schema) ?
+               startswith(usage.model_id, "claude") :
+               spec.schema isa AbstractAnthropicSchema
+    usage.input_tokens + (disjoint ? usage.cache_read_tokens : 0)
+end
+
 """
     extract_usage(schema::AbstractPromptSchema, resp; model_id="", elapsed=0.0) -> TokenUsage
 

@@ -98,16 +98,17 @@ function Base.:+(a::TokenUsage, b::TokenUsage)
         audio_input_tokens = a.audio_input_tokens + b.audio_input_tokens,
         audio_output_tokens = a.audio_output_tokens + b.audio_output_tokens,
         model_id = isempty(a.model_id) ? b.model_id : a.model_id,
-        cost = a.cost + b.cost,
+        cost = call_cost(a) + call_cost(b),
         elapsed = a.elapsed + b.elapsed,
-        extras = merge(a.extras, b.extras, Dict(:total_tokens =>
-            total_tokens(a) + total_tokens(b)))
+        extras = merge(a.extras, b.extras, Dict{Symbol, Any}(
+            :total_tokens => total_tokens(a) + total_tokens(b), :cost_aggregated => true))
     )
 end
 
 "Total distinct tokens processed, including provider-specific input and output buckets."
 function total_tokens(u::TokenUsage)
-    haskey(u.extras, :total_tokens) && return u.extras[:total_tokens]
+    provider_total = get(u.extras, :total_tokens, nothing)
+    isnothing(provider_total) || return provider_total
     raw = get(u.extras, :raw_usage, nothing)
     if raw isa AbstractDict && !(keytype(raw) <: Symbol)
         # Nested objects from older saved conversations may have string keys.
@@ -120,7 +121,7 @@ function total_tokens(u::TokenUsage)
         end
     end
     # Anthropic reports ordinary inputs separately from cache reads and writes.
-    if startswith(u.model_id, "claude-") || (!isnothing(raw) &&
+    if (isnothing(raw) && startswith(u.model_id, "claude-")) || (!isnothing(raw) &&
         (haskey(raw, :cache_read_input_tokens) || haskey(raw, :cache_creation_input_tokens)))
         return u.input_tokens + u.cache_read_tokens + u.cache_write_tokens + u.output_tokens
     end
