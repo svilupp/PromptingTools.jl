@@ -541,8 +541,11 @@ function aiembed(prompt_schema::AbstractOpenAISchema,
     tokens_prompt = haskey(r.response, :usage) ?
                     get(
         r.response[:usage], :prompt_tokens, get(r.response[:usage], :promptTokens, 0)) : 0
+    data = r.response[:data]
     msg = DataMessage(;
-        content = mapreduce(x -> postprocess(x[:embedding]), hcat, r.response[:data]),
+        ## a single embedding stays a vector (since Julia 1.13, `mapreduce` would `hcat` it into a one-column matrix)
+        content = length(data) == 1 ? postprocess(only(data)[:embedding]) :
+                  mapreduce(x -> postprocess(x[:embedding]), hcat, data),
         status = Int(r.status),
         cost = call_cost(tokens_prompt, 0, model_id),
         tokens = (tokens_prompt, 0),
@@ -805,13 +808,15 @@ function decode_choices(schema::OpenAISchema,
         token_ids_map::Union{Nothing, Dict{<:AbstractString, <:Integer}} = nothing,
         kwargs...)
     OPENAI_TOKEN_IDS = pick_tokenizer(model; token_ids_map)
-    parsed_digit = tryparse(Int, strip(msg.content))
-    if !isnothing(parsed_digit) && haskey(OPENAI_TOKEN_IDS, strip(msg.content))
+    text = isnothing(msg.content) ? "" : strip(msg.content)
+    parsed_digit = tryparse(Int, text)
+    if !isnothing(parsed_digit) && haskey(OPENAI_TOKEN_IDS, text) &&
+       checkbounds(Bool, choices, parsed_digit)
         ## It's encoded
         content = choices[parsed_digit]
-    elseif haskey(OPENAI_TOKEN_IDS, strip(msg.content))
+    elseif haskey(OPENAI_TOKEN_IDS, text) && text in choices
         ## if it's NOT a digit, but direct mapping (eg, true/false), no changes!
-        content = strip(msg.content)
+        content = text
     else
         ## failed decoding
         content = nothing

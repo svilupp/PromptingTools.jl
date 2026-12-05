@@ -176,7 +176,8 @@ end
         config = RetryConfig(max_retries = 2, retries = 0, calls = 0))
     run!(aicall)
     condition_not_met = _ -> false
-    @test_throws Exception airetry!(condition_not_met, aicall, throw = true)
+    @test_throws ErrorException("Maximum retry budget reached (Retries: 2/2, Calls: 3/99).") airetry!(
+        condition_not_met, aicall, throw = true)
     @test aicall.config.retries == 2
 
     # Fail condition and check retries
@@ -192,4 +193,69 @@ end
     @test occursin("Retry feedback", aicall.conversation[end - 3].content)
     @test occursin("Retry feedback", aicall.conversation[end - 1].content)
     @test aicall.config.retries == 2
+end
+
+@testset "airetry! exhausted call budget" begin
+    schema = PT.TestEchoOpenAISchema(;
+        response = Dict(:choices =>
+        [Dict(:message => Dict(:content => "answer"), :finish_reason => "stop")]))
+    aicall = AIGenerate(schema, "prompt"; config = RetryConfig(; max_calls = 1))
+    run!(aicall; verbose = 0)
+    @test_throws ErrorException("Maximum retry budget reached (Retries: 0/10, Calls: 1/1).") airetry!(
+        _ -> false, aicall; throw = true, verbose = 0)
+    @test aicall.config.calls == 1
+    @test airetry!(_ -> false, aicall; throw = false, verbose = 0) === aicall
+    @test airetry!(_ -> true, aicall; throw = true, verbose = 0) === aicall
+    @test isvalid(aicall)
+end
+
+@testset "Evaluation restores active context after callback errors" begin
+    call = AICall(identity, "prompt")
+    left = expand!(call.samples, PT.AbstractMessage[PT.AIMessage("left")])
+    right = expand!(call.samples, PT.AbstractMessage[PT.AIMessage("right")])
+    call.conversation = right.data
+    call.active_sample_id = right.id
+    previous = call.conversation
+    @test_throws ErrorException("predicate failed") evaluate_condition!(_ -> error("predicate failed"), call)
+    @test call.conversation === previous
+    @test call.active_sample_id == right.id
+    predicate = x -> PT.last_output(x) == "left" ? true : error("later failed")
+    @test_throws ErrorException("later failed") evaluate_condition!(predicate, call)
+    @test left.wins == left.visits == 1
+    @test right.visits == 0
+    @test call.conversation === previous
+    @test call.active_sample_id == right.id
+    @test_throws ErrorException("feedback failed") evaluate_condition!(
+        _ -> false, call, _ -> error("feedback failed"))
+    @test call.conversation === previous
+    @test call.active_sample_id == right.id
+    _, chosen = evaluate_condition!(_ -> true, call)
+    @test chosen === right
+    @test call.conversation === previous
+    @test call.active_sample_id == right.id
+end
+
+@testset "Expensive feedback evaluates the selected sample" begin
+    call = AICall(identity, "prompt")
+    left = expand!(call.samples, PT.AbstractMessage[PT.AIMessage("left")])
+    right = expand!(call.samples, PT.AbstractMessage[PT.AIMessage("right")])
+    call.conversation = right.data
+    call.active_sample_id = right.id
+    seen = Int[]
+    feedback = function (context)
+        push!(seen, context.active_sample_id)
+        PT.last_output(context)
+    end
+    passed, selected = evaluate_condition!(_ -> false, call, feedback; feedback_expensive = true)
+    @test !passed
+    @test selected === left
+    @test seen == [selected.id]
+    @test strip(selected.feedback) == PT.last_output(selected.data)
+    @test isempty(right.feedback)
+    @test call.conversation === right.data
+    @test call.active_sample_id == right.id
+    empty!(seen)
+    passed, selected = evaluate_condition!(_ -> true, call, feedback; feedback_expensive = true)
+    @test passed
+    @test isempty(seen)
 end

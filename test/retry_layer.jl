@@ -88,6 +88,53 @@ using PromptingTools.CustomRetryLayer: enable_retry!, custom_retry_layer,
     RATE_LIMIT_STATE.paused_until = nothing
 end
 
+using Logging
+
+mutable struct ExtendCooldownLogger <: AbstractLogger
+    trigger::String
+    extended::Bool
+end
+Logging.min_enabled_level(::ExtendCooldownLogger) = Logging.Info
+Logging.shouldlog(::ExtendCooldownLogger, args...) = true
+Logging.catch_exceptions(::ExtendCooldownLogger) = false
+function Logging.handle_message(
+        logger::ExtendCooldownLogger, level, message, args...; kw...)
+    if !logger.extended && startswith(string(message), logger.trigger)
+        logger.extended = true
+        # Interleave at the exact point where the waiting task has observed the old delay.
+        pause_requests(1.0)
+    end
+end
+
+@testset "An extended cooldown guards initial and retry dispatches" begin
+    for retrying in (false, true)
+        attempts = Ref(0)
+        paused_at_dispatch = Ref(false)
+        handler = function (req; kw...)
+            attempts[] += 1
+            if retrying && attempts[] == 1
+                throw(HTTP.StatusError(429, req.method, req.target,
+                    HTTP.Response(429, ["retry-after" => "0.3"])))
+            end
+            paused_at_dispatch[] = is_paused()[1]
+            HTTP.Response(200)
+        end
+        layer = custom_retry_layer(handler)
+        logger = ExtendCooldownLogger(
+            retrying ? "All requests paused until" : "Request paused due", false)
+        Logging.with_logger(logger) do
+            retrying || pause_requests(0.3)
+            @test layer(HTTP.Request("GET", "/")).status == 200
+        end
+        @test logger.extended
+        @test !paused_at_dispatch[]
+        @test attempts[] == (retrying ? 2 : 1)
+        lock(RATE_LIMIT_STATE.mutex) do
+            RATE_LIMIT_STATE.paused_until = nothing
+        end
+    end
+end
+
 @testset "extract_retry_after" begin
     # Header names are case-insensitive. A malformed hint yields to the next valid one.
     @test extract_retry_after(Dict("Retry-After" => "2")) == 2.0
@@ -158,6 +205,35 @@ end
     # Test case 13: Milliseconds
     headers13 = Dict("retry-after-ms" => "500")
     @test extract_retry_after(headers13) == 0.5
+end
+
+@testset "Request keywords override the installed retry policy" begin
+    attempts = Ref(0)
+    server = HTTP.serve!("127.0.0.1", 0; listenany = true, verbose = -1) do _
+        attempts[] += 1
+        attempts[] == 1 ? HTTP.Response(429, ["retry-after" => "0.01"]) : HTTP.Response(200)
+    end
+    try
+        HTTP.pushlayer!(custom_retry_layer)
+        for override in ((; custom_retry_enabled = false), (; custom_retry_max_retries = 0),
+            (; custom_retry_status_codes = [503]))
+            attempts[] = 0
+            @test_throws HTTP.StatusError HTTP.get("http://127.0.0.1:$(HTTP.port(server))";
+                retry = false, override...)
+            @test attempts[] == 1
+        end
+        attempts[] = 0
+        @test HTTP.get("http://127.0.0.1:$(HTTP.port(server))"; retry = false,
+            custom_retry_base_delay = 0, custom_retry_max_retries = 1).status == 200
+        @test attempts[] == 2
+    finally
+        HTTP.poplayer!()
+        close(server)
+    end
+
+    handler = (req; kw...) -> (; kw...)
+    @test custom_retry_layer(handler)(HTTP.Request("GET", "/");
+        custom_retry_enabled = false, readtimeout = 7) == (; readtimeout = 7)
 end
 
 @testset "parse_time_string" begin
