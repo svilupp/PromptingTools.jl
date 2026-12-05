@@ -9,7 +9,9 @@
             content = [(; type = "output_text", text = "partial fixture")])] : []
         usage = status == "failed" ? nothing :
                 (; input_tokens = 11, output_tokens = 1,
-            input_tokens_details = nothing, output_tokens_details = nothing)
+            input_tokens_details = status == "incomplete" ? nothing : (; cached_tokens = 0),
+            output_tokens_details = status == "incomplete" ? nothing :
+                                    (; reasoning_tokens = 0))
         terminal = (; id = "terminal-fixture", status, output, usage,
             incomplete_details = (; reason = "max_output_tokens"),
             error = (; code = "fixture_error"))
