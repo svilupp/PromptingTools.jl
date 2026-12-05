@@ -214,7 +214,8 @@ end
     # Test different input combinations and different prompts
     schema2 = TestEchoGoogleSchema(; text = "World!", response_status = 200)
     msg = aigenerate(schema2, UserMessage("Hello {{name}}"),
-        model = "geminixx", http_kwargs = (; verbose = 3), api_kwargs = (; temperature = 0),
+        model = "geminixx", http_kwargs = (; verbose = 3),
+        api_kwargs = (; temperature = 0.2, max_output_tokens = 12),
         name = "World")
     # Test fields individually instead of full message equality
     @test msg.content == "World!"
@@ -226,6 +227,17 @@ end
     @test schema2.inputs == Dict{Symbol, Any}[Dict(:role => "user",
         :parts => [Dict("text" => "Hello World")])]
     @test schema2.model_id == "geminixx"
+    @test schema2.config_kwargs[:temperature] == 0.2
+    @test schema2.config_kwargs[:max_output_tokens] == 12
+    @test schema2.config_kwargs[:http_options] == (; verbose = 3)
+    @test schema2.config_kwargs[:system_instruction] == "Act as a helpful AI assistant"
+    if isdefined(Main, :GoogleGenAI)
+        config = GoogleGenAI.GenerateContentConfig(; schema2.config_kwargs...)
+        @test config.temperature == 0.2
+        @test config.max_output_tokens == 12
+    end
+    @test !haskey(schema1.config_kwargs, :temperature)
+    @test !haskey(schema1.config_kwargs, :max_output_tokens)
 end
 
 @testset "process_google_config" begin
@@ -373,4 +385,24 @@ end
     @test_throws ErrorException aiclassify(GoogleSchema(), "prompt")
     @test_throws ErrorException aiscan(GoogleSchema(), "prompt")
     @test_throws ErrorException aiimage(GoogleSchema(), "prompt")
+end
+
+@testset "Google consecutive user runs" begin
+    schema = GoogleSchema()
+    for n in 1:6
+        messages = AbstractMessage[UserMessage("turn$i") for i in 1:n]
+        rows = render(schema, messages).conversation
+        @test length(rows) == 1
+        @test rows[1][:role] == "user"
+        @test rows[1][:parts][1]["text"] == join(["turn$i" for i in 1:n], "\n\n")
+    end
+    messages = AbstractMessage[UserMessage("first"), UserMessage(""),
+        UserMessage("second"), AIMessage("reply"), UserMessage("third"),
+        UserMessage("fourth"), UserMessage("fifth")]
+    rows = render(schema, messages).conversation
+    @test [row[:role] for row in rows] == ["user", "model", "user"]
+    @test [row[:parts][1]["text"] for row in rows] ==
+          ["first\n\nsecond", "reply", "third\n\nfourth\n\nfifth"]
+    @test length(messages) == 7
+    @test messages[1].content == "first"
 end
