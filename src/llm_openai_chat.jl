@@ -808,13 +808,15 @@ function decode_choices(schema::OpenAISchema,
         token_ids_map::Union{Nothing, Dict{<:AbstractString, <:Integer}} = nothing,
         kwargs...)
     OPENAI_TOKEN_IDS = pick_tokenizer(model; token_ids_map)
-    parsed_digit = tryparse(Int, strip(msg.content))
-    if !isnothing(parsed_digit) && haskey(OPENAI_TOKEN_IDS, strip(msg.content))
+    text = isnothing(msg.content) ? "" : strip(msg.content)
+    parsed_digit = tryparse(Int, text)
+    if !isnothing(parsed_digit) && haskey(OPENAI_TOKEN_IDS, text) &&
+       checkbounds(Bool, choices, parsed_digit)
         ## It's encoded
         content = choices[parsed_digit]
-    elseif haskey(OPENAI_TOKEN_IDS, strip(msg.content))
+    elseif haskey(OPENAI_TOKEN_IDS, text) && text in choices
         ## if it's NOT a digit, but direct mapping (eg, true/false), no changes!
-        content = strip(msg.content)
+        content = text
     else
         ## failed decoding
         content = nothing
