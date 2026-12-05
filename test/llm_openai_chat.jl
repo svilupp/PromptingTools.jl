@@ -39,18 +39,19 @@ using PromptingTools: pick_tokenizer, OPENAI_TOKEN_IDS_GPT35_GPT4, OPENAI_TOKEN_
     @test aiclassify(schema, messages; name = "John", dry_run = true, return_all = true) ==
           expected_output
 
-    # AI message does NOT replace variables
+    # Prompt substitutions must not rewrite recorded assistant content.
     messages = [
-        SystemMessage("Act as a helpful AI assistant"),
+        SystemMessage("Act as a {{role}}"),
         AIMessage("Hello, my name is {{name}}")
     ]
     expected_output = [
         Dict("role" => "system", "content" => "Act as a helpful AI assistant"),
-        Dict("role" => "assistant", "content" => "Hello, my name is John")
+        Dict("role" => "assistant", "content" => "Hello, my name is {{name}}")
     ]
-    conversation = render(schema, messages; name = "John")
-    # Broken: AIMessage does not replace handlebar variables
-    @test_broken conversation == expected_output
+    conversation = render(schema, messages; role = "helpful AI assistant", name = "John")
+    @test conversation == expected_output
+    @test messages[1].content == "Act as a {{role}}"
+    @test messages[2].content == "Hello, my name is {{name}}"
 
     # Given a schema and a vector of messages with no system messages, it should add a default system prompt to the conversation dictionary.
     messages = [
@@ -102,18 +103,22 @@ using PromptingTools: pick_tokenizer, OPENAI_TOKEN_IDS_GPT35_GPT4, OPENAI_TOKEN_
     conversation = render(schema, messages)
     @test conversation == expected_output
 
-    # Given a schema and a vector of messages with a system message containing handlebar variables not present in kwargs, it should replace the variables with empty strings in the conversation dictionary.
+    # Supplied prompt variables are replaced; missing variables stay literal on the wire.
     messages = [
         SystemMessage("Hello, {{name}}!"),
-        UserMessage("How are you?")
+        UserMessage("How are you, {{recipient}}?")
     ]
     expected_output = [
-        Dict("role" => "system", "content" => "Hello, !"),
-        Dict("role" => "user", "content" => "How are you?")
+        Dict("role" => "system", "content" => "Hello, {{name}}!"),
+        Dict("role" => "user", "content" => "How are you, John?")
     ]
-    conversation = render(schema, messages)
-    # Broken because we do not remove any unused handlebar variables
-    @test_broken conversation == expected_output
+    conversation = render(schema, messages; recipient = "John")
+    @test conversation == expected_output
+    @test render(schema, messages) == [
+        Dict("role" => "system", "content" => "Hello, {{name}}!"),
+        Dict("role" => "user", "content" => "How are you, {{recipient}}?")
+    ]
+    @test messages[2].content == "How are you, {{recipient}}?"
 
     # Given a schema and a vector of messages with an unknown message type, it should skip the message and continue building the conversation dictionary.
     messages = [
