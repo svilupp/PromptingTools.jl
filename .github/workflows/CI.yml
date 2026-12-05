@@ -47,6 +47,10 @@ jobs:
           files: lcov.info
   docs:
     name: Documentation
+    # Every preview and release pushes to the same gh-pages branch.
+    concurrency:
+      group: documentation-gh-pages
+      queue: max
     runs-on: ubuntu-latest
     permissions:
       contents: write
