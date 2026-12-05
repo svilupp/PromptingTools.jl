@@ -211,3 +211,22 @@ end
     best_uct2 = select_best(root, UCT(); ordering = :PostOrderDFS)
     @test child11 == best_uct2
 end
+
+@testset "Sample IDs stay unique on collisions" begin
+    # Seed 32 previously reused the twentieth node's ID on expansion 34.
+    Random.seed!(32)
+    root = SampleNode(; data = 0)
+    nodes = [root]
+    for i in 1:99
+        child = expand!(root, i)
+        push!(nodes, child)
+        @test find_node(root, child.id) === child
+    end
+    @test length(unique(node.id for node in nodes)) == 100
+    branch = expand!(nodes[20], 100)
+    @test find_node(root, branch.id) === branch
+    @test root[branch.id] === branch
+    @test find_node(root, root.id) === root
+    @test find_node(root, -1) === nothing
+    @test length(root) == 101
+end
