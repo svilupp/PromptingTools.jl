@@ -222,3 +222,23 @@ end
     append!(mem, AbstractMessage[a, b])
     @test mem.conversation == [a, b]
 end
+
+@testset "ConversationMemory traced sample overlap" begin
+    for message in (AIMessage, PT.DataMessage)
+        samples = AbstractMessage[
+            PT.TracerMessage(message(; content = "one", run_id = 32, sample_id = 1)),
+            PT.TracerMessage(message(; content = "two", run_id = 32, sample_id = 2)),
+            PT.TracerMessage(message(; content = "three", run_id = 32, sample_id = 3))]
+        whole = ConversationMemory()
+        append!(whole, samples)
+        for split in eachindex(samples)
+            mem = ConversationMemory()
+            append!(mem, samples[1:split])
+            append!(mem, samples)
+            @test mem.conversation == whole.conversation
+            @test [m.content for m in mem.conversation] == ["one", "two", "three"]
+            append!(mem, samples)
+            @test mem.conversation == whole.conversation
+        end
+    end
+end
