@@ -205,3 +205,78 @@ end
         delete!(PT.MODEL_REGISTRY, "historygate")
     end
 end
+
+@testset "Pending history uses an independent mutable snapshot" begin
+    old_history = copy(CONV_HISTORY)
+    old_limit = PT.MAX_HISTORY_LENGTH
+    begun = Channel{Vector{String}}(2)
+    release = Channel{Nothing}(1)
+    PT.register_model!(; name = "mutablehistorygate",
+        schema = HistoryGateSchema(begun, Dict("P" => release)))
+    try
+        PT.MAX_HISTORY_LENGTH = 5
+        for edit in (false, true)
+            empty!(CONV_HISTORY)
+            cycle = Dict{Symbol, Any}(:items => [1, 2])
+            cycle[:self] = cycle
+            traced = PT.TracerMessage(UserMessage("original");
+                meta = Dict{Symbol, Any}(:nested => Dict(:items => [1, 2]),
+                    :counter => Ref(3), :cycle => cycle))
+            push!(CONV_HISTORY, PT.AbstractMessage[traced])
+            pending = aai!"P"mutablehistorygate
+            @test timedwait(() -> isready(begun), 10) == :ok
+            @test take!(begun) == ["original", "P"]
+            if edit
+                lock(PT.CONV_HISTORY_LOCK) do
+                    traced.object = UserMessage("edited")
+                end
+            end
+            put!(release, nothing)
+            if edit
+                @test_throws TaskFailedException fetch(pending)
+                @test pending.exception isa ArgumentError
+                @test only(only(CONV_HISTORY)).content == "edited"
+            else
+                @test fetch(pending).content == "reply-P"
+                @test [m.content for m in only(CONV_HISTORY) if PT.isusermessage(m)] ==
+                      ["original", "P"]
+                retained = only(filter(PT.istracermessage, only(CONV_HISTORY)))
+                @test PT.meta(retained)[:nested] == Dict(:items => [1, 2])
+                @test PT.meta(retained)[:counter][] == 3
+                @test PT.meta(retained)[:cycle][:self] === PT.meta(retained)[:cycle]
+                @test PT.meta(retained)[:cycle][:items] == [1, 2]
+            end
+        end
+        # Replay identity changes matter even when rendered content is identical.
+        for wrap in (identity, PT.TracerMessage), field in (:run_id, :sample_id)
+
+            empty!(CONV_HISTORY)
+            original = AIMessage("same answer"; run_id = 41, sample_id = 1)
+            push!(CONV_HISTORY, PT.AbstractMessage[UserMessage("original"), wrap(original)])
+            pending = aai!"P"mutablehistorygate
+            @test timedwait(() -> isready(begun), 10) == :ok
+            @test take!(begun) == ["original", "P"]
+            replacement = field == :run_id ?
+                          AIMessage("same answer"; run_id = 42, sample_id = 1) :
+                          AIMessage("same answer"; run_id = 41, sample_id = 2)
+            lock(PT.CONV_HISTORY_LOCK) do
+                if wrap === identity
+                    CONV_HISTORY[end][end] = replacement
+                else
+                    CONV_HISTORY[end][end].object = replacement
+                end
+            end
+            put!(release, nothing)
+            @test_throws TaskFailedException fetch(pending)
+            @test pending.exception isa ArgumentError
+            @test length(only(CONV_HISTORY)) == 2
+            @test getproperty(last(only(CONV_HISTORY)), field) ==
+                  (field == :run_id ? 42 : 2)
+        end
+    finally
+        PT.MAX_HISTORY_LENGTH = old_limit
+        empty!(CONV_HISTORY)
+        append!(CONV_HISTORY, old_history)
+        delete!(PT.MODEL_REGISTRY, "mutablehistorygate")
+    end
+end
