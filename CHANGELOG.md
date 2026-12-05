@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed `aiembed` (OpenAI-compatible and Ollama managed schemas) returning a one-column matrix instead of a vector for a single embedding on Julia 1.13, where `mapreduce(f, hcat, xs)` now calls `hcat` on a lone element.
 - AgentTools retry exhaustion now raises the documented budget error with `throw=true`.
 - Include the pending user prompt when generating with truncated conversation memory.
-- Preserve distinct generation samples when merging overlapping conversation memory.
+- Preserve distinct generation samples, including traced messages, when merging overlapping conversation memory.
 - Keep model registry deletion, alias membership, enumeration, and lookup consistent.
 - AgentTools now caps requested and admitted samples to the remaining generation budget.
 - AgentTools sample IDs are now unique within a tree, including random collisions.
@@ -28,13 +28,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Replace template metadata with the matching payload when loading an override.
 - Preserve loaded templates, metadata, and remembered paths after a failed reload.
 - Validate complete preference transactions before changing runtime or persisted settings.
-- Keep pending macro replies attached to their original conversation and reject stale or evicted turns.
+- Keep pending macro replies attached to their original conversation and reject stale, mutated, or evicted turns.
 - Responses generation and extraction dry runs now render previews without constructing an HTTP request.
 - Responses requests now preserve role-ordered local user and assistant history instead of sending only the last user turn.
 - Responses generation, extraction, and streaming now honor caller-supplied HTTP retry and timeout options.
 - Named templates now expand to messages before Responses generation and extraction render the request.
 
 ### Updated
+- Queue documentation previews and releases so simultaneous deployments preserve each other.
 
 ## [0.95.0]
 
