@@ -249,7 +249,10 @@ function eval!(cb::AbstractCodeBlock;
         expression_transform::Symbol = :nothing)
     @assert expression_transform in (:nothing, :remove_all_tests, :remove_test_items) "expression_transform must be one of :nothing, :remove_all_tests, :remove_test_items"
     (; code) = cb
-    # reset
+    # Reset diagnostics before safety, validation, or parsing can return early.
+    cb.success = nothing
+    cb.error = nothing
+    empty!(cb.error_lines)
     cb.expression = nothing
     cb.output = nothing
     cb.stdout = nothing
