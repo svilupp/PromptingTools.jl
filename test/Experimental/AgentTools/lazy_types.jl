@@ -194,3 +194,56 @@ end
     output = String(take!(io))
     @test output == "AICodeFixer(Rounds: 0/5)"
 end
+
+@testset "AICall sample budget caps provider batches" begin
+    function sampling_provider(; excess = 0, fail = false, empty_result = false)
+        requested = Int[]
+        provider = function (conversation; api_kwargs = (;), kwargs...)
+            n = get(api_kwargs, :n, 1)
+            push!(requested, n)
+            fail && error("provider failed")
+            empty_result && return PT.AbstractMessage[]
+            messages = [PT.AIMessage("sample$i"; run_id = length(requested), sample_id = i)
+                        for i in 1:(n + excess)]
+            vcat(conversation, messages)
+        end
+        provider, requested
+    end
+    for (limit, target, batch, expected) in ((1, 1, 3, [1]), (2, 3, 3, [2]),
+        (5, 3, 2, [2, 1]), (5, 1, 3, [1]))
+        provider, requested = sampling_provider()
+        call = AICall(provider, "prompt";
+            config = RetryConfig(; max_calls = limit, n_samples = target),
+            api_kwargs = (; n = batch))
+        run!(call; verbose = 0)
+        @test requested == expected
+        @test call.config.calls == min(limit, target)
+        @test length(call.samples.children) == min(limit, target)
+        @test isvalid(call)
+    end
+    provider, requested = sampling_provider(; excess = 2)
+    call = AICall(provider, "prompt"; config = RetryConfig(; max_calls = 1), api_kwargs = (;
+        n = 3))
+    run!(call; verbose = 0)
+    @test requested == [1]
+    @test call.config.calls == length(call.samples.children) == 1
+    @test PT.last_output(call) == "sample1"
+    provider, requested = sampling_provider()
+    call = AICall(provider, "prompt"; config = RetryConfig(; n_samples = 3))
+    run!(call; verbose = 0)
+    @test requested == [1, 1, 1]
+    @test call.config.calls == 3
+    call.config.max_calls = 3
+    run!(call; verbose = 0)
+    @test requested == [1, 1, 1]
+    for empty_result in (false, true)
+        provider, requested = sampling_provider(; fail = !empty_result, empty_result)
+        call = AICall(provider, "prompt"; config = RetryConfig(; n_samples = 3, catch_errors = true))
+        run!(call; verbose = 0)
+        @test length(requested) == 1
+        @test call.config.calls == 0
+        @test isempty(call.samples.children)
+        @test !isvalid(call)
+        @test call.error isa Exception
+    end
+end
