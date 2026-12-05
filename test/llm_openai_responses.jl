@@ -5,6 +5,8 @@ using PromptingTools: aigenerate, aiextract, create_response, call_cost
 using PromptingTools: tool_call_signature, parse_tool
 using PromptingTools: issystemmessage, isusermessage, isaimessage
 
+include("regressions/responses_conversation_input.jl")
+
 @testset "render-OpenAIResponses" begin
     schema = OpenAIResponseSchema()
 
@@ -57,6 +59,8 @@ using PromptingTools: issystemmessage, isusermessage, isaimessage
         @test_throws ArgumentError render(schema, [SystemMessage("Only system")])
     end
 end
+
+include("regressions/responses_dry_run.jl")
 
 @testset "aigenerate-OpenAIResponses" begin
     # Create a test schema with mock response

@@ -172,3 +172,53 @@ end
     result = aigenerate(mem; model = "memory-echo")
     @test result.content == "Hello World!"
 end
+
+@testset "ConversationMemory pending prompt reaches provider" begin
+    schema = TestEchoOpenAISchema(;
+        response = Dict(
+        :choices => [Dict(:message => Dict(:content => "reply"))]))
+    register_model!(; name = "pending-memory-echo", schema)
+    try
+        for window in (nothing, 1, 3, 20)
+            mem = ConversationMemory()
+            mem("original"; model = "pending-memory-echo", verbose = false)
+            mem("fresh"; last = window, model = "pending-memory-echo", verbose = false)
+            @test last(schema.inputs) == Dict("role" => "user", "content" => "fresh")
+            @test count(m -> m["content"] == "fresh", schema.inputs) == 1
+            @test count(m -> isusermessage(m) && m.content == "fresh", mem.conversation) ==
+                  1
+            @test length(mem) == 4
+            @test last_output(mem) == "reply"
+        end
+    finally
+        delete!(PT.MODEL_REGISTRY, "pending-memory-echo")
+    end
+end
+
+@testset "ConversationMemory sample overlap identity" begin
+    samples = AbstractMessage[
+        AIMessage("one"; run_id = 22, sample_id = 1),
+        AIMessage("two"; run_id = 22, sample_id = 2),
+        AIMessage("three"; run_id = 22, sample_id = 3),
+        UserMessage("next"), AIMessage("other run"; run_id = 23)]
+    whole = ConversationMemory()
+    append!(whole, samples)
+    for split in eachindex(samples)
+        mem = ConversationMemory()
+        append!(mem, samples[1:split])
+        append!(mem, samples)
+        @test mem.conversation == whole.conversation
+        append!(mem, samples)
+        @test mem.conversation == whole.conversation
+    end
+    # Legacy messages with no sample ID retain run-based overlap behavior.
+    legacy = AIMessage("legacy"; run_id = 24)
+    mem = ConversationMemory(AbstractMessage[legacy])
+    append!(mem, AbstractMessage[legacy, UserMessage("new")])
+    @test length(mem) == 2
+    # Unkeyed messages use their full value instead of sharing a null identity.
+    a, b = AIMessage("a"; run_id = nothing), AIMessage("b"; run_id = nothing)
+    mem = ConversationMemory(AbstractMessage[a])
+    append!(mem, AbstractMessage[a, b])
+    @test mem.conversation == [a, b]
+end
