@@ -316,7 +316,7 @@ function airetry!(f_cond::Function, aicall::AICallBlock,
             ## condition not met, but no budget
             balance_str = "(Retries: $(config.retries)/$(max_retries), Calls: $(config.calls)/$(max_calls))."
             if throw
-                throw(ErrorException("Maximum retry budget reached $balance_str"))
+                Base.throw(ErrorException("Maximum retry budget reached $balance_str"))
             else
                 verbose > 0 &&
                     @info "Condition not met, but maximum retry budget was reached $balance_str"
@@ -407,67 +407,68 @@ function evaluate_condition!(f_cond::Function, aicall::AICallBlock,
     conversation_ = aicall.conversation
     active_id_ = aicall.active_sample_id
 
-    ## Init
-    condition_passed = false
-    successful_id = nothing
+    # Completed sample scores remain committed if a later callback fails.
+    try
+        ## Init
+        condition_passed = false
+        successful_id = nothing
 
-    for sample in AbstractTrees.PreOrderDFS(aicall.samples)
-        ## If we want to evaluate only the active sample, skip the rest
-        if !evaluate_all && sample.id != active_id_
-            continue
-        end
-        ## Eveluate only if the sample was successful so far, or if it's the active one
-        if sample.success == true || sample.id == active_id_
-            ## Set the conversation for eval
-            aicall.conversation = sample.data
-            aicall.active_sample_id = sample.id
-            result = f_cond(aicall)
-            if result
-                ## If successful evaluation
-                condition_passed = true
-                successful_id = sample.id
-            else
-                ## Evaluation failed
-                sample.success = false
-                if !feedback_expensive && feedback != ""
-                    ## If feedback is not expensive, get it
-                    if feedback isa Function
-                        sample.feedback *= "\n" * feedback(aicall)
-                    else
-                        sample.feedback *= "\n" * feedback
+        for sample in AbstractTrees.PreOrderDFS(aicall.samples)
+            ## If we want to evaluate only the active sample, skip the rest
+            if !evaluate_all && sample.id != active_id_
+                continue
+            end
+            ## Eveluate only if the sample was successful so far, or if it's the active one
+            if sample.success == true || sample.id == active_id_
+                ## Set the conversation for eval
+                aicall.conversation = sample.data
+                aicall.active_sample_id = sample.id
+                result = f_cond(aicall)
+                if result
+                    ## If successful evaluation
+                    condition_passed = true
+                    successful_id = sample.id
+                else
+                    ## Evaluation failed
+                    sample.success = false
+                    if !feedback_expensive && feedback != ""
+                        ## If feedback is not expensive, get it
+                        if feedback isa Function
+                            sample.feedback *= "\n" * feedback(aicall)
+                        else
+                            sample.feedback *= "\n" * feedback
+                        end
                     end
                 end
+                ## Backprop the results
+                backpropagate!(sample; wins = result, visits = 1)
             end
-            ## Backprop the results
-            backpropagate!(sample; wins = result, visits = 1)
         end
-    end
 
-    ## Finalize
-    sample = if condition_passed
-        ## Grab a successful sample
-        find_node(aicall.samples, successful_id)
-    else
-        ## We were unsuccessful, pick the best node to retry from
-        select_best(aicall.samples, scoring; ordering)
-    end
-    if !condition_passed && feedback != "" &&
-       feedback_expensive
-        ## Bind expensive feedback to the selected sample, as for predicates.
-        aicall.conversation = sample.data
-        aicall.active_sample_id = sample.id
-        sample.feedback = if feedback isa Function
-            "\n" * feedback(aicall)
+        ## Finalize
+        sample = if condition_passed
+            ## Grab a successful sample
+            find_node(aicall.samples, successful_id)
         else
-            "\n" * feedback
+            ## We were unsuccessful, pick the best node to retry from
+            select_best(aicall.samples, scoring; ordering)
         end
+        if !condition_passed && feedback != "" &&
+           feedback_expensive
+            ## Bind expensive feedback to the selected sample, as for predicates.
+            aicall.conversation = sample.data
+            aicall.active_sample_id = sample.id
+            sample.feedback = if feedback isa Function
+                "\n" * feedback(aicall)
+            else
+                "\n" * feedback
+            end
+        end
+        return condition_passed, sample
+    finally
+        aicall.conversation = conversation_
+        aicall.active_sample_id = active_id_
     end
-
-    ## return to original state
-    aicall.conversation = conversation_
-    aicall.active_sample_id = active_id_
-
-    return condition_passed, sample
 end
 
 """
