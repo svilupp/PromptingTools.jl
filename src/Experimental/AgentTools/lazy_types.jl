@@ -10,10 +10,10 @@ Configuration for self-fixing the AI calls. It includes the following fields:
 
 # Fields
 - `retries::Int`: The number of retries ("fixing rounds") that have been attempted so far.
-- `calls::Int`: The total number of SUCCESSFULLY generated ai* function calls made so far (across all samples/retry rounds).
-  Ie, if a call fails, because of an API error, it's not counted, because it didn't reach the LLM.
+- `calls::Int`: The number of successfully admitted samples across all retry rounds.
+  One provider request can return multiple samples. Failed requests do not consume this budget.
 - `max_retries::Int`: The maximum number of retries ("fixing rounds") allowed for the AI call. Defaults to 10.
-- `max_calls::Int`: The maximum number of ai* function calls allowed for the AI call. Defaults to 99.
+- `max_calls::Int`: The maximum number of successfully admitted samples. Defaults to 99.
 - `retry_delay::Int`: The delay (in seconds) between retry rounds. Defaults to 0s.
 - `n_samples::Int`: The number of samples to generate in each ai* call round (to increase changes of successful pass). Defaults to 1.
 - `scoring::AbstractScoringMethod`: The scoring method to use for generating multiple samples. Defaults to `UCT(sqrt(2))`.
@@ -259,6 +259,11 @@ function run!(aicall::AICallBlock;
                 @info "Max calls limit reached (calls: $(aicall.config.calls)). Generation interrupted."
             break
         end
+        remaining = min(n_samples - samples_collected, max_calls - config.calls)
+        if haskey(new_api_kwargs, :n)
+            new_api_kwargs.n > 0 || throw(ArgumentError("api_kwargs.n must be positive"))
+            new_api_kwargs = merge(new_api_kwargs, (; n = min(new_api_kwargs.n, remaining)))
+        end
         ## We need to set explicit temperature to ensure our calls are not cached 
         ## (small perturbations in temperature of each request, unless user requested temp=0)
         if !iszero(new_api_kwargs.temperature)
@@ -270,14 +275,16 @@ function run!(aicall::AICallBlock;
             ## Note: always return all conversation (including prompt)
             result = if isnothing(schema)
                 aicall.func(conversation; aicall.kwargs..., kwargs...,
-                    new_api_kwargs..., return_all = true)
+                    api_kwargs = new_api_kwargs, return_all = true)
             else
                 aicall.func(schema, conversation; aicall.kwargs..., kwargs...,
-                    new_api_kwargs..., return_all = true)
+                    api_kwargs = new_api_kwargs, return_all = true)
             end
             # unpack multiple samples (if present; if not, it will be a single sample in a vector)
+            isempty(result) && throw(ArgumentError("AI call returned no samples"))
             conv_list = split_multi_samples(result)
-            for conv in conv_list
+            isempty(conv_list) && throw(ArgumentError("AI call returned no samples"))
+            for conv in Iterators.take(conv_list, remaining)
                 ## save the sample into our sample tree
                 node = expand!(parent_node, conv; success = true)
                 aicall.active_sample_id = node.id

@@ -36,7 +36,7 @@ end
 
 @testset "load_templates!" begin
     load_templates!()
-    PT.TEMPLATE_PATH = PT.TEMPLATE_PATH[[1]] # reset
+    resize!(PT.TEMPLATE_PATH, 1) # reset
     dir_name = joinpath(tempdir(), "templates")
     mkpath(dir_name)
     load_templates!(dir_name)
@@ -48,7 +48,7 @@ end
     @test length(PT.TEMPLATE_PATH) == 2
     @test PT.TEMPLATE_PATH[2] == dir_name
     # reset to normal
-    PT.TEMPLATE_PATH = PT.TEMPLATE_PATH[[1]] # reset
+    resize!(PT.TEMPLATE_PATH, 1) # reset
 end
 
 @testset "create_template" begin
