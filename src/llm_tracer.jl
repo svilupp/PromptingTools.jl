@@ -173,17 +173,13 @@ function finalize_tracer(
             suffix = basename(tempname(log_dir; cleanup = false))
             path = joinpath(log_dir,
                 "conversation__$(first_msg_hash)__$(time_received_str)__$(suffix).json")
-            io = try
-                Base.Filesystem.open(path,
-                    Base.JL_O_WRONLY | Base.JL_O_CREAT | Base.JL_O_EXCL, 0o600)
+            try
+                _write_transcript_file(path; replace = false) do io
+                    save_conversation(io, conv)
+                end
             catch err
                 err isa Base.IOError && err.code == Base.UV_EEXIST && continue
                 rethrow()
-            end
-            try
-                save_conversation(io, conv)
-            finally
-                close(io)
             end
             break
         end

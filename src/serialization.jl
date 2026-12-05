@@ -1,3 +1,103 @@
+# Stage in the destination directory so publication stays on one filesystem.
+function _transcript_stage(directory; mode = 0o666)
+    while true
+        path = tempname(directory; cleanup = false) * ".tmp"
+        io = try
+            Base.Filesystem.open(path,
+                Base.JL_O_WRONLY | Base.JL_O_CREAT | Base.JL_O_EXCL, mode)
+        catch err
+            err isa Base.IOError && err.code == Base.UV_EEXIST && continue
+            rethrow()
+        end
+        return path, io
+    end
+end
+
+function _transcript_destination(path::AbstractString)
+    destination = abspath(path)
+    seen = Set{String}()
+    while islink(destination)
+        destination in seen && throw(ArgumentError("Cyclic transcript symlink"))
+        push!(seen, destination)
+        target = readlink(destination)
+        destination = abspath(joinpath(dirname(destination), target))
+    end
+    return destination
+end
+
+function _rename_transcript(staged, destination)
+    # Base.rename can fall back to copying. Publication must remain atomic.
+    err = ccall(:jl_fs_rename, Int32, (Cstring, Cstring), staged, destination)
+    err < 0 && Base.uv_error("rename transcript", err)
+    return nothing
+end
+
+function _publish_new_transcript(staged, destination; link_file = Base.Filesystem.hardlink)
+    try
+        # Native no-clobber publication also protects against older/noncooperating writers.
+        link_file(staged, destination)
+        return nothing
+    catch err
+        (err isa Base.IOError && err.code in
+         (Base.UV_ENOSYS, Base.UV_ENOTSUP, Base.UV_EPERM)) || rethrow()
+    end
+    # Filesystems without linking use a cooperative reservation. Actual write,
+    # mkdir and rename permission/quota errors still propagate unchanged.
+    reservation = joinpath(dirname(destination), "." * basename(destination) * ".lock")
+    mkdir(reservation)
+    try
+        (ispath(destination) || islink(destination)) &&
+            throw(Base.IOError("Transcript name already exists", Base.UV_EEXIST))
+        _rename_transcript(staged, destination)
+    finally
+        rm(reservation)
+    end
+    return nothing
+end
+
+function _write_transcript_file(writer::Function, path::AbstractString;
+        replace::Bool = true, open_stage = _transcript_stage,
+        link_file = Base.Filesystem.hardlink)
+    destination = replace ? _transcript_destination(path) : abspath(path)
+    # Special files are streams; preserve their existing semantics and identity.
+    if replace && ispath(destination) && !isfile(destination)
+        open(writer, destination, "w")
+        return path
+    end
+    permissions = replace && isfile(destination) ? filemode(destination) & 0o777 : nothing
+    if !isnothing(permissions)
+        # Check actual write access (including ACLs) without truncating the old file.
+        probe = Base.Filesystem.open(destination, Base.JL_O_WRONLY)
+        close(probe)
+    end
+    creation_mode = isnothing(permissions) ? (replace ? 0o666 : 0o600) : permissions
+    staged, io = open_stage(dirname(destination); mode = creation_mode)
+    try
+        writer(io)
+        close(io) # A close failure must happen before either publication operation.
+        !isnothing(permissions) && chmod(staged, permissions)
+        if replace
+            _rename_transcript(staged, destination)
+        else
+            _publish_new_transcript(staged, destination; link_file)
+        end
+    finally
+        try
+            isopen(io) && close(io)
+        finally
+            ispath(staged) && rm(staged; force = true)
+        end
+    end
+    return path
+end
+
+_write_transcript_json(io::IO, value) = JSON3.write(io, value)
+function _write_transcript_json(path::AbstractString, value)
+    _write_transcript_file(path) do io
+        JSON3.write(io, value)
+    end
+end
+
 ## Loading / Saving
 """
     save_template(io_or_file::Union{IO, AbstractString},
@@ -20,7 +120,7 @@ function save_template(io_or_file::Union{IO, AbstractString},
     metadata_msg = MetadataMessage(; content, description, version, source)
 
     # save template to IO or file
-    JSON3.write(io_or_file, [metadata_msg, messages...])
+    _write_transcript_json(io_or_file, [metadata_msg, messages...])
 end
 """
     load_template(io_or_file::Union{IO, AbstractString})
@@ -50,7 +150,7 @@ Saves provided conversation (`messages`) to `io_or_file`. If you need to add som
 """
 function save_conversation(io_or_file::Union{IO, AbstractString},
         messages::AbstractVector{<:AbstractMessage})
-    JSON3.write(io_or_file, messages)
+    _write_transcript_json(io_or_file, messages)
 end
 """
     load_conversation(io_or_file::Union{IO, AbstractString})
@@ -101,7 +201,10 @@ function save_conversations(schema::AbstractPromptSchema, filename::AbstractStri
         # separate each conversation by newline
         i < length(conversations) && print(io, "\n")
     end
-    write(filename, String(take!(io)))
+    data = String(take!(io))
+    _write_transcript_file(filename) do file
+        write(file, data)
+    end
     return nothing
 end
 
