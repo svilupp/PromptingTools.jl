@@ -100,14 +100,31 @@ function Base.:+(a::TokenUsage, b::TokenUsage)
         model_id = isempty(a.model_id) ? b.model_id : a.model_id,
         cost = a.cost + b.cost,
         elapsed = a.elapsed + b.elapsed,
-        extras = merge(a.extras, b.extras)
+        extras = merge(a.extras, b.extras, Dict(:total_tokens =>
+            total_tokens(a) + total_tokens(b)))
     )
 end
 
-"Total tokens including all token types"
+"Total distinct tokens processed, including provider-specific input and output buckets."
 function total_tokens(u::TokenUsage)
-    u.input_tokens + u.output_tokens +
-    u.cache_read_tokens + u.cache_write_tokens + u.reasoning_tokens
+    haskey(u.extras, :total_tokens) && return u.extras[:total_tokens]
+    raw = get(u.extras, :raw_usage, nothing)
+    if raw isa AbstractDict && !(keytype(raw) <: Symbol)
+        # Nested objects from older saved conversations may have string keys.
+        raw = Dict(Symbol(k) => v for (k, v) in raw)
+    end
+    if !isnothing(raw)
+        for key in (:total_tokens, :totalTokens)
+            total = get(raw, key, nothing)
+            isnothing(total) || return total
+        end
+    end
+    # Anthropic reports ordinary inputs separately from cache reads and writes.
+    if startswith(u.model_id, "claude-") || (!isnothing(raw) &&
+        (haskey(raw, :cache_read_input_tokens) || haskey(raw, :cache_creation_input_tokens)))
+        return u.input_tokens + u.cache_read_tokens + u.cache_write_tokens + u.output_tokens
+    end
+    u.input_tokens + u.output_tokens
 end
 
 function Base.show(io::IO, u::TokenUsage)
@@ -475,7 +492,7 @@ function attach_images_to_user_message(msgs::Vector{T};
         image_url::Union{Nothing, AbstractString, Vector{<:AbstractString}} = nothing,
         image_path::Union{Nothing, AbstractString, Vector{<:AbstractString}} = nothing,
         base64_only::Bool = false,
-        attach_to_latest::Bool = true) where {T <: AbstractChatMessage}
+        attach_to_latest::Bool = true) where {T <: AbstractMessage}
     # Check how to add images to UserMessage
     count_user_msgs = count(isusermessage, msgs)
     @assert attach_to_latest||(count_user_msgs <= 1) "At most one user message must be provided. Otherwise we would not know where to attach the images!"
@@ -483,7 +500,7 @@ function attach_images_to_user_message(msgs::Vector{T};
     ##
     idx = findlast(isusermessage, msgs)
     # re-type to accept UserMessageWithImages type
-    msgs = convert(Vector{typejoin(UserMessageWithImages, T)}, msgs)
+    msgs = typejoin(UserMessageWithImages, T)[msgs...]
     msgs[idx] = attach_images_to_user_message(msgs[idx]; image_url, image_path, base64_only)
     return msgs
 end

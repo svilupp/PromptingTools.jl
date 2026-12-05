@@ -224,14 +224,9 @@ function load_templates!(dir_templates::Union{String, Nothing} = nothing;
 
     # If no path is provided, use the default list
     load_paths = isnothing(dir_templates) ? TEMPLATE_PATH : [dir_templates]
-    # first remove any old templates and their metadata
-    remove_templates && remove_templates!(; store, metadata_store)
-    # remember the path for future refresh
-    if remember_path && !isnothing(dir_templates)
-        if !(dir_templates in TEMPLATE_PATH)
-            push!(TEMPLATE_PATH, dir_templates)
-        end
-    end
+    # Stage the complete reload so a malformed file leaves the usable state intact.
+    staged_store = remove_templates ? empty(store) : copy(store)
+    staged_metadata = remove_templates ? empty(metadata_store) : copy(metadata_store)
 
     # recursively load all templates from the `load_paths`
     for template_path in load_paths
@@ -241,19 +236,28 @@ function load_templates!(dir_templates::Union{String, Nothing} = nothing;
                     template_name = Symbol(split(basename(file), ".")[begin])
                     template, metadata_msgs = load_template(joinpath(root, file))
                     # add to store
-                    if haskey(store, template_name)
-                        @warn("Template $(template_name) already exists, overwriting! Metadata will be duplicated.")
+                    if haskey(staged_store, template_name)
+                        @warn("Template $(template_name) already exists, overwriting!")
                     end
-                    store[template_name] = template
+                    staged_store[template_name] = template
 
                     # add metadata to store
                     metadata = build_template_metadata(
                         template, template_name, metadata_msgs)
-                    push!(metadata_store, metadata)
+                    filter!(entry -> entry.name != template_name, staged_metadata)
+                    push!(staged_metadata, metadata)
                 end
             end
         end
     end
+    empty!(store)
+    merge!(store, staged_store)
+    empty!(metadata_store)
+    append!(metadata_store, staged_metadata)
+    if remember_path && !isnothing(dir_templates) && !(dir_templates in TEMPLATE_PATH)
+        push!(TEMPLATE_PATH, dir_templates)
+    end
+
     return nothing
 end
 
