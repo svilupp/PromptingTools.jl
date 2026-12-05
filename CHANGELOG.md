@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Expensive retry feedback now observes the sample receiving the feedback.
 
 ### Updated
 

@@ -193,3 +193,28 @@ end
     @test occursin("Retry feedback", aicall.conversation[end - 1].content)
     @test aicall.config.retries == 2
 end
+
+@testset "Expensive feedback evaluates the selected sample" begin
+    call = AICall(identity, "prompt")
+    left = expand!(call.samples, PT.AbstractMessage[PT.AIMessage("left")])
+    right = expand!(call.samples, PT.AbstractMessage[PT.AIMessage("right")])
+    call.conversation = right.data
+    call.active_sample_id = right.id
+    seen = Int[]
+    feedback = function (context)
+        push!(seen, context.active_sample_id)
+        PT.last_output(context)
+    end
+    passed, selected = evaluate_condition!(_ -> false, call, feedback; feedback_expensive = true)
+    @test !passed
+    @test selected === left
+    @test seen == [selected.id]
+    @test strip(selected.feedback) == PT.last_output(selected.data)
+    @test isempty(right.feedback)
+    @test call.conversation === right.data
+    @test call.active_sample_id == right.id
+    empty!(seen)
+    passed, selected = evaluate_condition!(_ -> true, call, feedback; feedback_expensive = true)
+    @test passed
+    @test isempty(seen)
+end

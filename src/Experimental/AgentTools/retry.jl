@@ -453,7 +453,9 @@ function evaluate_condition!(f_cond::Function, aicall::AICallBlock,
     end
     if !condition_passed && feedback != "" &&
        feedback_expensive
-        ## We were unsuccessful and haven't given any feedback yet
+        ## Bind expensive feedback to the selected sample, as for predicates.
+        aicall.conversation = sample.data
+        aicall.active_sample_id = sample.id
         sample.feedback = if feedback isa Function
             "\n" * feedback(aicall)
         else
