@@ -98,6 +98,24 @@ function create_response(schema::AbstractOpenAIResponseSchema, api_key::Abstract
 
         # Build response body from chunks using StreamCallbacks
         response_body = build_response_body(streamcallback.flavor, streamcallback)
+        if streamcallback.flavor isa OpenAIResponsesStream
+            # StreamCallbacks 0.7 reconstructs only the completed envelope. Preserve
+            # incomplete/failed metadata too, while retaining reconstructed deltas.
+            for chunk in Iterators.reverse(streamcallback.chunks)
+                if chunk.event in (Symbol("response.completed"),
+                    Symbol("response.incomplete"), Symbol("response.failed")) &&
+                   !isnothing(chunk.json)
+                    terminal = get(chunk.json, :response, nothing)
+                    isnothing(terminal) && continue
+                    terminal = copy(terminal)
+                    if isempty(get(terminal, :output, [])) && !isnothing(response_body)
+                        terminal[:output] = get(response_body, :output, [])
+                    end
+                    response_body = terminal
+                    break
+                end
+            end
+        end
         return OpenAI.OpenAIResponse(resp.status, response_body)
     else
         # Convert the body to JSON for non-streaming
@@ -238,7 +256,7 @@ May include reasoning tokens for o-series models and cache tokens.
 - `usage.output_tokens_details.reasoning_tokens`: Reasoning tokens (o1, o3, gpt-5 models)
 """
 function extract_usage(::AbstractOpenAIResponseSchema, resp; model_id::String = "", elapsed::Float64 = 0.0)
-    usage_dict = get(resp.response, :usage, Dict())
+    usage_dict = something(get(resp.response, :usage, nothing), Dict())
 
     # Responses API uses different field names than Chat Completions API
     input_tokens = get(usage_dict, :input_tokens, 0)
@@ -247,14 +265,14 @@ function extract_usage(::AbstractOpenAIResponseSchema, resp; model_id::String = 
     # Cache tokens (from input_tokens_details)
     cache_read_tokens = 0
     input_details = get(usage_dict, :input_tokens_details, Dict())
-    if !isempty(input_details) && !isnothing(input_details)
+    if !isnothing(input_details) && !isempty(input_details)
         cache_read_tokens = get(input_details, :cached_tokens, 0)
     end
 
     # Reasoning tokens (from output_tokens_details) - for o-series models
     reasoning_tokens = 0
     output_details = get(usage_dict, :output_tokens_details, Dict())
-    if !isempty(output_details) && !isnothing(output_details)
+    if !isnothing(output_details) && !isempty(output_details)
         reasoning_tokens = get(output_details, :reasoning_tokens, 0)
     end
 

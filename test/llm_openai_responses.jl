@@ -460,6 +460,8 @@ end
     end
 end
 
+include("regressions/responses_terminal_stream.jl")
+
 @testset "aigenerate-OpenAIResponses-streaming" begin
     using PromptingTools: StreamCallback, OpenAIResponsesStream, configure_callback!
 

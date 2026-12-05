@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Responses streaming now preserves incomplete and failed terminal status, usage, and metadata while retaining streamed text.
 
 ### Updated
 
