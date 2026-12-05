@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Handle mixed-case rate-limit headers, HTTP dates, and malformed retry hints.
 
 ### Updated
 
