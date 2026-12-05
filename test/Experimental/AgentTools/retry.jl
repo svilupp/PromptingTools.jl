@@ -176,7 +176,8 @@ end
         config = RetryConfig(max_retries = 2, retries = 0, calls = 0))
     run!(aicall)
     condition_not_met = _ -> false
-    @test_throws Exception airetry!(condition_not_met, aicall, throw = true)
+    @test_throws ErrorException("Maximum retry budget reached (Retries: 2/2, Calls: 3/99).") airetry!(
+        condition_not_met, aicall, throw = true)
     @test aicall.config.retries == 2
 
     # Fail condition and check retries
@@ -192,4 +193,18 @@ end
     @test occursin("Retry feedback", aicall.conversation[end - 3].content)
     @test occursin("Retry feedback", aicall.conversation[end - 1].content)
     @test aicall.config.retries == 2
+end
+
+@testset "airetry! exhausted call budget" begin
+    schema = PT.TestEchoOpenAISchema(;
+        response = Dict(:choices =>
+        [Dict(:message => Dict(:content => "answer"), :finish_reason => "stop")]))
+    aicall = AIGenerate(schema, "prompt"; config = RetryConfig(; max_calls = 1))
+    run!(aicall; verbose = 0)
+    @test_throws ErrorException("Maximum retry budget reached (Retries: 0/10, Calls: 1/1).") airetry!(
+        _ -> false, aicall; throw = true, verbose = 0)
+    @test aicall.config.calls == 1
+    @test airetry!(_ -> false, aicall; throw = false, verbose = 0) === aicall
+    @test airetry!(_ -> true, aicall; throw = true, verbose = 0) === aicall
+    @test isvalid(aicall)
 end
