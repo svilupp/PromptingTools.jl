@@ -97,7 +97,14 @@ end
     output = wrap_string("This function will wrap words into lines", 10)
     @test maximum(length.(split(output, "\n"))) <= 10
     output = wrap_string("This function will wrap words into lines", 20)
-    @test_broken maximum(length.(split(output, "\n"))) <= 20 #bug, it adds back the separator
+    @test maximum(length.(split(output, "\n"))) <= 20
+    @test wrap_string("a bb", 3) == "a\nbb"
+    @test wrap_string("αβγδεζηθ", 3) == "αβ-\nγδ-\nεζ-\nηθ"
+    @test wrap_string("aβc", 1; newline = "|") == "a|β|c"
+    @test wrap_string("xx\na bb", 3; newline = "<br>") == "xx\na<br>bb"
+    @test wrap_string("alpha\r\n beta\r\n", 5) == "alpha\r\n beta\r\n"
+    @test_throws ArgumentError wrap_string("a", 0)
+    @test_throws ArgumentError wrap_string("a", -2)
     str = "This function will wrap words into lines"
     @test wrap_string(str, length(str)) == str
     ## ensure newlines are not removed
@@ -141,8 +148,10 @@ end
     @test distance_longest_common_subsequence("xyzut", "abced") == 1
     @test distance_longest_common_subsequence("xyzut", "") == 1
 
-    # Test for empty string, they are the same, but we need to treat them as different
-    @test_broken distance_longest_common_subsequence("", "") == 0.0
+    # An empty query or candidate always has the maximum distance.
+    @test distance_longest_common_subsequence("", "") == 1.0
+    @test distance_longest_common_subsequence("", "candidate") == 1.0
+    @test distance_longest_common_subsequence("", ["", "candidate"]) == [1.0, 1.0]
 
     # Test for partial common subsequence -> full match for seq2
     @test distance_longest_common_subsequence("abcde", "ace") == 0.0
