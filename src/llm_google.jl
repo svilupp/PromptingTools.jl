@@ -134,6 +134,7 @@ function extract_usage(::AbstractGoogleSchema, resp; model_id::String = "", elap
     input_tokens = 0
     output_tokens = 0
     cache_read_tokens = 0
+    extras = Dict{Symbol, Any}()
 
     # Extract from usage_metadata if it exists (GoogleGenAI.jl response structure)
     if hasproperty(resp, :usage_metadata) && !isnothing(resp.usage_metadata)
@@ -142,6 +143,9 @@ function extract_usage(::AbstractGoogleSchema, resp; model_id::String = "", elap
         input_tokens = get(usage_meta, :promptTokenCount, 0)
         output_tokens = get(usage_meta, :candidatesTokenCount, 0)
         cache_read_tokens = get(usage_meta, :cachedContentTokenCount, 0)
+        extras[:total_tokens] = get(usage_meta, :totalTokenCount,
+            input_tokens + output_tokens + get(usage_meta, :thoughtsTokenCount, 0) +
+            get(usage_meta, :toolUsePromptTokenCount, 0))
     end
 
     # Calculate cost (many Google models are free, so this may be 0)
@@ -151,7 +155,7 @@ function extract_usage(::AbstractGoogleSchema, resp; model_id::String = "", elap
         input_tokens, output_tokens,
         cache_read_tokens,
         model_id, cost, elapsed,
-        extras = Dict{Symbol, Any}()
+        extras
     )
 end
 

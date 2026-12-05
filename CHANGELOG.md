@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Use provider token totals without recounting cached inputs or reasoning, including mixed-provider usage sums.
 
 ### Updated
 
