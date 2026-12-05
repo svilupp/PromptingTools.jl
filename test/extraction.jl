@@ -185,14 +185,14 @@ end
     docstring = extract_docstring(Dict)
     @test docstring == ""
 
-    ## intentionally broken -- cannot parse docstrings for Structs that have supertype different from Any
+    # Concrete structs retain their own docstrings with a custom abstract supertype.
     abstract type MyBaseType2 end
     "Docstring is here!"
     struct MyStructWithSuper2 <: MyBaseType2
         field1::Int
     end
     docstring = extract_docstring(MyStructWithSuper2)
-    @test_broken haskey(schema, "description")
+    @test docstring == "Docstring is here!\n"
 
     # Test extraction of docstring from a method
     method = methods(my_test_function) |> first
@@ -331,7 +331,7 @@ end
     schema = to_json_schema(MyStructNoRequired)
     @test !haskey(schema, "required")
 
-    ## intentionally broken -- cannot parse docstrings for Structs that have supertype different from Any
+    # Concrete structs retain their own docstrings with a custom abstract supertype.
     abstract type MyBaseType end
     "Docstring is here!"
     struct MyStructFancy <: MyBaseType
@@ -343,7 +343,7 @@ end
     @test schema["properties"]["field1"]["type"] == "integer"
     @test schema["properties"]["field2"]["type"] == "string"
     @test schema["required"] == ["field1", "field2"]
-    @test_broken haskey(schema, "description")
+    @test schema["description"] == "Docstring is here!\n"
 
     ## Method
     method = methods(my_test_function) |> first
@@ -1060,3 +1060,5 @@ end
     args = Dict(:x => 1, :extra => 2)
     @test execute_tool(no_kwarg_function, args; unused_as_kwargs = false) == 1
 end
+
+include("regressions/struct_subtype_descriptions.jl")
