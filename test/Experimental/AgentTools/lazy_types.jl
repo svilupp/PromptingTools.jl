@@ -194,3 +194,129 @@ end
     output = String(take!(io))
     @test output == "AICodeFixer(Rounds: 0/5)"
 end
+
+@testset "AICall sample budget caps provider batches" begin
+    function sampling_provider(; excess = 0, fail = false, empty_result = false)
+        requested = Int[]
+        provider = function (conversation; api_kwargs = (;), kwargs...)
+            n = get(api_kwargs, :n, 1)
+            push!(requested, n)
+            fail && error("provider failed")
+            empty_result && return PT.AbstractMessage[]
+            messages = [PT.AIMessage("sample$i"; run_id = length(requested), sample_id = i)
+                        for i in 1:(n + excess)]
+            vcat(conversation, messages)
+        end
+        provider, requested
+    end
+    for (limit, target, batch, expected) in ((1, 1, 3, [1]), (2, 3, 3, [2]),
+        (5, 3, 2, [2, 1]), (5, 1, 3, [1]))
+        provider, requested = sampling_provider()
+        call = AICall(provider, "prompt";
+            config = RetryConfig(; max_calls = limit, n_samples = target),
+            api_kwargs = (; n = batch))
+        run!(call; verbose = 0)
+        @test requested == expected
+        @test call.config.calls == min(limit, target)
+        @test length(call.samples.children) == min(limit, target)
+        @test isvalid(call)
+    end
+    provider, requested = sampling_provider(; excess = 2)
+    call = AICall(provider, "prompt"; config = RetryConfig(; max_calls = 1), api_kwargs = (;
+        n = 3))
+    run!(call; verbose = 0)
+    @test requested == [1]
+    @test call.config.calls == length(call.samples.children) == 1
+    @test PT.last_output(call) == "sample1"
+    provider, requested = sampling_provider()
+    call = AICall(provider, "prompt"; config = RetryConfig(; n_samples = 3))
+    run!(call; verbose = 0)
+    @test requested == [1, 1, 1]
+    @test call.config.calls == 3
+    call.config.max_calls = 3
+    run!(call; verbose = 0)
+    @test requested == [1, 1, 1]
+    for empty_result in (false, true)
+        provider, requested = sampling_provider(; fail = !empty_result, empty_result)
+        call = AICall(provider, "prompt"; config = RetryConfig(; n_samples = 3, catch_errors = true))
+        run!(call; verbose = 0)
+        @test length(requested) == 1
+        @test call.config.calls == 0
+        @test isempty(call.samples.children)
+        @test !isvalid(call)
+        @test call.error isa Exception
+    end
+end
+
+@testset "AICall exhausted invocation preserves completed conversation" begin
+    attempts = Ref(0)
+    provider = function (conversation; kwargs...)
+        attempts[] += 1
+        vcat(conversation, PT.AIMessage("answer$(attempts[])"))
+    end
+    call = AICall(provider, "first"; config = RetryConfig(; max_calls = 1))
+    run!(call; verbose = 0)
+    previous = copy(call.conversation)
+    active = call.active_sample_id
+    @test isvalid(call)
+    @test call("second"; verbose = 0) === call
+    @test !isvalid(call)
+    @test call.error isa ErrorException
+    @test occursin("Maximum call budget", sprint(showerror, call.error))
+    @test attempts[] == call.config.calls == 1
+    @test call.conversation == previous
+    @test call.active_sample_id == active
+    @test PT.isaimessage(PT.last_message(call))
+    @test PT.last_output(call) == "answer1"
+    run!(call; verbose = 0)
+    @test !isvalid(call)
+    @test call.conversation == previous
+    call.config.max_calls = 2
+    call("third"; verbose = 0)
+    @test isvalid(call)
+    @test isnothing(call.error)
+    @test attempts[] == 2
+    @test PT.last_output(call) == "answer2"
+    @test count(m -> PT.isusermessage(m) && m.content == "second", call.conversation) == 0
+end
+
+@testset "AICodeFixer resumes completed rounds after provider failure" begin
+    function make_fixer(fail_once; catch_errors = false)
+        attempts = Ref(0)
+        provider = function (conversation; kwargs...)
+            attempts[] += 1
+            fail_once && attempts[] == 3 && error("temporary failure")
+            vcat(conversation, PT.AIMessage("reply"))
+        end
+        call = AICall(provider, "first"; config = RetryConfig(; catch_errors))
+        fixer = AICodeFixer(
+            call, [PT.UserMessage("round-one"), PT.UserMessage("round-two")];
+            num_rounds = 2, feedback_func = _ -> (;))
+        fixer, attempts
+    end
+    control, control_attempts = make_fixer(false)
+    run!(control; verbose = 0)
+    for catch_errors in (false, true)
+        fixer, attempts = make_fixer(true; catch_errors)
+        if catch_errors
+            run!(fixer; verbose = 0)
+        else
+            @test_throws ErrorException("temporary failure") run!(fixer; verbose = 0)
+        end
+        @test fixer.round_counter == 1
+        @test fixer.call.config.calls == 2
+        @test PT.last_output(fixer.call) == "reply"
+        @test PT.isaimessage(PT.last_message(fixer.call))
+        @test [m.content for m in fixer.call.conversation if PT.isusermessage(m)] ==
+              ["first", "round-one"]
+        run!(fixer; verbose = 0)
+        @test fixer.round_counter == 2
+        @test fixer.call.config.calls == control.call.config.calls == 3
+        @test attempts[] == 4
+        @test control_attempts[] == 3
+        @test [m.content for m in fixer.call.conversation] ==
+              [m.content for m in control.call.conversation]
+        run!(fixer; verbose = 0)
+        @test attempts[] == 4
+    end
+end

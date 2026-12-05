@@ -1,6 +1,8 @@
 using Test
 using PromptingTools: GoogleOpenAISchema, AIMessage, aigenerate, aiembed
 
+include("regressions/openai_operation_provider_boundary.jl")
+
 @testset "GoogleOpenAISchema" begin
     @test OpenAI.build_url(PT.GoogleProvider(), "chat/completions") ==
           "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
