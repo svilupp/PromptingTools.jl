@@ -335,6 +335,14 @@ function OpenAI.create_embeddings(schema::AbstractOpenAISchema,
         docs,
         model::AbstractString;
         kwargs...)
+    throw(ArgumentError("Embeddings are not supported for $(typeof(schema)). " *
+                        "Use a schema with an explicit embeddings provider."))
+end
+function OpenAI.create_embeddings(schema::OpenAISchema,
+        api_key::AbstractString,
+        docs,
+        model::AbstractString;
+        kwargs...)
     api_key = !isempty(api_key) ? api_key : OPENAI_API_KEY
     OpenAI.create_embeddings(api_key, docs, model; kwargs...)
 end
@@ -495,6 +503,14 @@ end
 ## Wrap create_images for testing and routing
 ## Note: Careful, API is non-standard compared to other OAI functions
 function OpenAI.create_images(schema::AbstractOpenAISchema,
+        api_key::AbstractString,
+        prompt,
+        args...;
+        kwargs...)
+    throw(ArgumentError("Image generation is not supported for $(typeof(schema)). " *
+                        "Use a schema with an explicit image provider."))
+end
+function OpenAI.create_images(schema::OpenAISchema,
         api_key::AbstractString,
         prompt,
         args...;

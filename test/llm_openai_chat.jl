@@ -850,6 +850,8 @@ end
     @test ids == ["A", "B", "C"]
 end
 
+include("regressions/classification_choice_boundaries.jl")
+
 @testset "decode_choices" begin
     MODEL = "gpt-4-turbo"
     # Test decoding a choice based on its ID
@@ -1232,6 +1234,8 @@ end
     @test msg_return_all[end].tool_calls[1].args[:location] == "New York"
     @test msg_return_all[end].tool_calls[1].args[:date] == "2023-05-01"
 end
+
+include("regressions/vision_conversation_attachment.jl")
 
 @testset "aiscan-OpenAI" begin
     ## Test with single sample and log_probs samples
