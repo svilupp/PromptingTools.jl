@@ -131,12 +131,15 @@ function extract_usage(::AbstractGoogleSchema, resp; model_id::String = "", elap
     if hasproperty(resp, :usage_metadata) && !isnothing(resp.usage_metadata)
         usage_meta = resp.usage_metadata
         # Google uses camelCase
-        input_tokens = get(usage_meta, :promptTokenCount, 0)
-        output_tokens = get(usage_meta, :candidatesTokenCount, 0)
-        cache_read_tokens = get(usage_meta, :cachedContentTokenCount, 0)
-        extras[:total_tokens] = get(usage_meta, :totalTokenCount,
-            input_tokens + output_tokens + get(usage_meta, :thoughtsTokenCount, 0) +
-            get(usage_meta, :toolUsePromptTokenCount, 0))
+        input_tokens = something(get(usage_meta, :promptTokenCount, nothing), 0)
+        output_tokens = something(get(usage_meta, :candidatesTokenCount, nothing), 0)
+        cache_read_tokens = something(get(usage_meta, :cachedContentTokenCount, nothing), 0)
+        provider_total = get(usage_meta, :totalTokenCount, nothing)
+        extras[:total_tokens] = isnothing(provider_total) ?
+                                input_tokens + output_tokens +
+                                something(get(usage_meta, :thoughtsTokenCount, nothing), 0) +
+                                something(get(usage_meta, :toolUsePromptTokenCount, nothing), 0) :
+                                provider_total
     end
 
     # Calculate cost (many Google models are free, so this may be 0)

@@ -166,6 +166,20 @@ function parse_time_string(time_str::AbstractString)::Union{Float64, Nothing}
     end
 end
 
+# RFC 9110 section 5.6.7 requires recipients to accept all three HTTP date formats.
+function _retry_deadline(value, now_utc)
+    if endswith(value, " GMT")
+        text = chop(value; tail = 4)
+        deadline = tryparse(DateTime, text, Dates.RFC1123Format)
+        isnothing(deadline) || return deadline
+        short = tryparse(DateTime, text, dateformat"E, dd-u-yy HH:MM:SS")
+        isnothing(short) && return nothing
+        deadline = short + Year(100 * div(year(now_utc) + 50, 100))
+        return deadline > now_utc + Year(50) ? deadline - Year(100) : deadline
+    end
+    tryparse(DateTime, join(split(value), " "), dateformat"e u d HH:MM:SS yyyy")
+end
+
 """
     extract_retry_after(headers::Dict{String, String})
 
@@ -183,15 +197,16 @@ Returns the retry-after time in seconds as a Float64, or `nothing` if no such he
 function extract_retry_after(headers::AbstractDict; now_utc = now(UTC))::Union{
         Float64, Nothing}
     normalized = Dict(lowercase(k) => strip(v) for (k, v) in headers)
+    max_delay = Dates.value(typemax(DateTime) - now_utc) / 1000
     for (header, scale) in (("retry-after-ms", 0.001), ("retry-after", 1.0),
         ("x-ratelimit-reset", 1.0))
         haskey(normalized, header) || continue
         value = normalized[header]
         seconds = tryparse(Float64, value)
-        if !isnothing(seconds) && isfinite(seconds) && seconds >= 0
+        if !isnothing(seconds) && 0 <= seconds * scale < max_delay
             return seconds * scale
-        elseif header == "retry-after" && endswith(value, " GMT")
-            deadline = tryparse(DateTime, chop(value; tail = 4), Dates.RFC1123Format)
+        elseif header == "retry-after"
+            deadline = _retry_deadline(value, now_utc)
             isnothing(deadline) || return max(0.0, Dates.value(deadline - now_utc) / 1000)
         end
     end
@@ -202,7 +217,7 @@ function extract_retry_after(headers::AbstractDict; now_utc = now(UTC))::Union{
         value = normalized[header]
         seconds = tryparse(Float64, value)
         isnothing(seconds) && (seconds = parse_time_string(value))
-        if !isnothing(seconds) && isfinite(seconds) && seconds >= 0
+        if !isnothing(seconds) && 0 <= seconds < max_delay
             push!(reset_times, seconds)
         end
     end

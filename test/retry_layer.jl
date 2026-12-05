@@ -150,6 +150,12 @@ end
     @test extract_retry_after(Dict("Retry-After" => "Wed, 21 Oct 2015 07:26:00 GMT");
         now_utc = clock) == 0.0
 
+    @test isnothing(extract_retry_after(Dict("Retry-After" => "1e300")))
+    for value in ("Wednesday, 21-Oct-15 07:28:00 GMT", "Wed Oct 21 07:28:00 2015")
+        @test extract_retry_after(Dict("Retry-After" => value); now_utc = clock) == 2.0
+    end
+    @test extract_retry_after(Dict("Retry-After" => "Sunday, 06-Nov-94 08:49:37 GMT");
+        now_utc = clock) == 0.0
     # Test case 1: retry-after-ms
     headers1 = Dict("retry-after-ms" => "2000")
     @test extract_retry_after(headers1) == 2.0
