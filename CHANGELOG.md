@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Honor per-request retry options supplied through HTTP and provider calls.
 
 ### Updated
 

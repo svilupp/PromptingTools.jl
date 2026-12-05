@@ -146,6 +146,35 @@ end
     @test extract_retry_after(headers13) == 0.5
 end
 
+@testset "Request keywords override the installed retry policy" begin
+    attempts = Ref(0)
+    server = HTTP.serve!("127.0.0.1", 0; listenany = true, verbose = -1) do _
+        attempts[] += 1
+        attempts[] == 1 ? HTTP.Response(429, ["retry-after" => "0.01"]) : HTTP.Response(200)
+    end
+    try
+        HTTP.pushlayer!(custom_retry_layer)
+        for override in ((; custom_retry_enabled = false), (; custom_retry_max_retries = 0),
+            (; custom_retry_status_codes = [503]))
+            attempts[] = 0
+            @test_throws HTTP.StatusError HTTP.get("http://127.0.0.1:$(HTTP.port(server))";
+                retry = false, override...)
+            @test attempts[] == 1
+        end
+        attempts[] = 0
+        @test HTTP.get("http://127.0.0.1:$(HTTP.port(server))"; retry = false,
+            custom_retry_base_delay = 0, custom_retry_max_retries = 1).status == 200
+        @test attempts[] == 2
+    finally
+        HTTP.poplayer!()
+        close(server)
+    end
+
+    handler = (req; kw...) -> (; kw...)
+    @test custom_retry_layer(handler)(HTTP.Request("GET", "/");
+        custom_retry_enabled = false, readtimeout = 7) == (; readtimeout = 7)
+end
+
 @testset "parse_time_string" begin
     # Test case 1: Seconds only
     @test parse_time_string("5s") == 5.0
