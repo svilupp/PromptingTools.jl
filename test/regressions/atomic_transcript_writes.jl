@@ -73,6 +73,8 @@ end
             end
             @test_throws ErrorException PT._write_transcript_file(target; open_stage = stage) do io
                 write(io, "partial candidate")
+                @test present ? read(target, String) == "previous complete file" :
+                      !ispath(target)
                 failure == :write && error("write fixture")
             end
             @test readdir(dir) == before
@@ -86,6 +88,14 @@ end
         end
         @test read(target, String) == "previous complete file"
         @test readdir(dir) == ["saved.json"]
+        rm(target)
+        result = PT._write_transcript_file(target; replace = false) do io
+            write(io, "{\"turn\":")
+            @test !ispath(target)
+            write(io, "1}")
+        end
+        @test result == target
+        @test JSON3.read(read(target, String), Dict{String, Any}) == Dict("turn" => 1)
         # JSONL uses the same publisher and keeps its public return value.
         conversation = AbstractMessage[UserMessage("jsonl"), AIMessage("answer")]
         dataset = joinpath(dir, "dataset.jsonl")
