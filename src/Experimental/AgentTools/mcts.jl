@@ -100,7 +100,17 @@ end
 "Expands the tree with a new node from `parent` using the given `data` and `success`."
 function expand!(parent::SampleNode, data;
         success::Union{Nothing, Bool} = true, feedback::String = "")
+    root = parent
+    while !isnothing(root.parent)
+        root = root.parent
+    end
     child = SampleNode(; data, parent, success, feedback)
+    first_id = child.id
+    while !isnothing(find_node(root, child.id))
+        child.id += one(UInt16)
+        child.id == first_id &&
+            throw(ArgumentError("Sample tree has exhausted its UInt16 IDs"))
+    end
     push!(AbstractTrees.children(parent), child)
     return child
 end

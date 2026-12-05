@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Support Julia 1.15 development builds and verify them in CI.
+- Fixed `aiembed` (OpenAI-compatible and Ollama managed schemas) returning a one-column matrix instead of a vector for a single embedding on Julia 1.13, where `mapreduce(f, hcat, xs)` now calls `hcat` on a lone element.
+- AgentTools retry exhaustion now raises the documented budget error with `throw=true`.
+- Include the pending user prompt when generating with truncated conversation memory.
+- Preserve distinct generation samples when merging overlapping conversation memory.
+- Keep model registry deletion, alias membership, enumeration, and lookup consistent.
+- AgentTools now caps requested and admitted samples to the remaining generation budget.
+- AgentTools sample IDs are now unique within a tree, including random collisions.
+- Exhausted agent invocations now report failure before appending a new user prompt.
+- AgentTools evaluation restores the active conversation even when callbacks throw.
+- Expensive retry feedback now observes the sample receiving the feedback.
+- Code fixers now checkpoint completed rounds and resume failed rounds without duplicate prompts.
+- Code evaluation now clears stale diagnostics before validation and parsing failures.
+- Google rendering now merges complete runs of consecutive user messages.
+- Google generation now forwards explicit generation settings to GenerateContentConfig.
 - Save each automatically named conversation to a unique, exclusively created file.
 
 ### Updated
