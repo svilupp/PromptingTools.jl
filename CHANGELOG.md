@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Preserve distinct generation samples when merging overlapping conversation memory.
 
 ### Updated
 
