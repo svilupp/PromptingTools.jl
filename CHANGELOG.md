@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Code fixers now checkpoint completed rounds and resume failed rounds without duplicate prompts.
 
 ### Updated
 

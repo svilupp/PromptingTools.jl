@@ -194,3 +194,44 @@ end
     output = String(take!(io))
     @test output == "AICodeFixer(Rounds: 0/5)"
 end
+
+@testset "AICodeFixer resumes completed rounds after provider failure" begin
+    function make_fixer(fail_once; catch_errors = false)
+        attempts = Ref(0)
+        provider = function (conversation; kwargs...)
+            attempts[] += 1
+            fail_once && attempts[] == 3 && error("temporary failure")
+            vcat(conversation, PT.AIMessage("reply"))
+        end
+        call = AICall(provider, "first"; config = RetryConfig(; catch_errors))
+        fixer = AICodeFixer(
+            call, [PT.UserMessage("round-one"), PT.UserMessage("round-two")];
+            num_rounds = 2, feedback_func = _ -> (;))
+        fixer, attempts
+    end
+    control, control_attempts = make_fixer(false)
+    run!(control; verbose = 0)
+    for catch_errors in (false, true)
+        fixer, attempts = make_fixer(true; catch_errors)
+        if catch_errors
+            run!(fixer; verbose = 0)
+        else
+            @test_throws ErrorException("temporary failure") run!(fixer; verbose = 0)
+        end
+        @test fixer.round_counter == 1
+        @test fixer.call.config.calls == 2
+        @test PT.last_output(fixer.call) == "reply"
+        @test PT.isaimessage(PT.last_message(fixer.call))
+        @test [m.content for m in fixer.call.conversation if PT.isusermessage(m)] ==
+              ["first", "round-one"]
+        run!(fixer; verbose = 0)
+        @test fixer.round_counter == 2
+        @test fixer.call.config.calls == control.call.config.calls == 3
+        @test attempts[] == 4
+        @test control_attempts[] == 3
+        @test [m.content for m in fixer.call.conversation] ==
+              [m.content for m in control.call.conversation]
+        run!(fixer; verbose = 0)
+        @test attempts[] == 4
+    end
+end
