@@ -6,6 +6,8 @@ using PromptingTools: TokenUsage, total_tokens, extract_usage, call_cost_with_ca
                       ToolMessage, OpenAISchema, AnthropicSchema, OllamaSchema,
                       GoogleOpenAISchema, OpenAIResponseSchema
 
+include("regressions/nullable_provider_totals.jl")
+
 @testset "TokenUsage" begin
     @testset "Construction and defaults" begin
         usage = TokenUsage()
