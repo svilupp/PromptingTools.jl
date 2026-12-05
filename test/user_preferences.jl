@@ -140,8 +140,8 @@ end
     @test PT.model_docs(m) ==
           """
           ## A
-          - `aa2`
           - `aa` - aliases: `a`
+          - `aa2`
 
           ## B
           - `bb` - aliases: `b` and `b2`

@@ -1818,6 +1818,8 @@ function model_docs(m::ModelRegistry)
         push!(get!(() -> Vector{String}(), by_model, model), name)
     end
 
+    foreach(sort!, values(by_schema))
+    foreach(sort!, values(by_model))
     join(
         (
             """
