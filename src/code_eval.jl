@@ -326,6 +326,19 @@ function eval!(cb::AbstractCodeBlock;
     return cb
 end
 
+# Julia versions with scoped test state inherit the caller's testset in child tasks.
+# Generated tests must report their results to AICode, including when called inside Pkg.test.
+function _eval_code_expression(eval_module::Module, expr::Expr)
+    @static if isdefined(Test, :CURRENT_TESTSET) && isdefined(Test, :TESTSET_DEPTH)
+        Base.ScopedValues.with(Test.CURRENT_TESTSET => Test.FallbackTestSet(),
+            Test.TESTSET_DEPTH => 0) do
+            Core.eval(eval_module, expr)
+        end
+    else
+        Core.eval(eval_module, expr)
+    end
+end
+
 # Evaluation of any arbitrary expression with result recorded in `cb`
 function eval!(cb::AbstractCodeBlock, expr::Expr;
         capture_stdout::Bool = true,
@@ -342,7 +355,7 @@ function eval!(cb::AbstractCodeBlock, expr::Expr;
         pipe = Pipe()
         redirect_stdout(pipe) do
             try
-                cb.output = @eval(eval_module, $(expr))
+                cb.output = _eval_code_expression(eval_module, expr)
                 cb.success = true
             catch e
                 cb.error = e
@@ -354,7 +367,7 @@ function eval!(cb::AbstractCodeBlock, expr::Expr;
     else
         # Ignore stdout, just eval
         try
-            cb.output = @eval(eval_module, $(expr))
+            cb.output = _eval_code_expression(eval_module, expr)
             cb.success = true
         catch e
             cb.error = e
