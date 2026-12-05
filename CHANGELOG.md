@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Responses generation and extraction dry runs now render previews without constructing an HTTP request.
 
 ### Updated
 

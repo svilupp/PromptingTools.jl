@@ -58,6 +58,8 @@ using PromptingTools: issystemmessage, isusermessage, isaimessage
     end
 end
 
+include("regressions/responses_dry_run.jl")
+
 @testset "aigenerate-OpenAIResponses" begin
     # Create a test schema with mock response
     # Note: Use Symbol keys to match JSON3.read behavior
