@@ -16,15 +16,48 @@ function _history_snapshot()
     lock(CONV_HISTORY_LOCK) do
         @assert !isempty(CONV_HISTORY) "No conversation history found. Please use `ai\"\"` instead."
         base = last(CONV_HISTORY)
-        return base, copy(base)
+        return base, deepcopy(base)
     end
+end
+
+# Message == intentionally ignores run IDs; snapshot comparison must preserve them.
+# Compare mutable containers by value so an unchanged deep copy remains equivalent.
+function _history_snapshot_equal(a, b, seen = IdDict{Any, IdDict{Any, Nothing}}())
+    a === b && return true
+    typeof(a) === typeof(b) || return false
+    structured = a isa AbstractDict || a isa AbstractArray || a isa Ref ||
+                 (isstructtype(typeof(a)) && fieldcount(typeof(a)) > 0)
+    if structured
+        peers = get!(seen, a) do
+            IdDict{Any, Nothing}()
+        end
+        haskey(peers, b) && return true
+        peers[b] = nothing
+    end
+    if a isa AbstractDict
+        return length(a) == length(b) &&
+               all(haskey(b, key) && _history_snapshot_equal(value, b[key], seen)
+        for (key, value) in a)
+    elseif a isa AbstractArray
+        return axes(a) == axes(b) &&
+               all(_history_snapshot_equal(x, y, seen) for (x, y) in zip(a, b))
+    elseif a isa Ref
+        return isassigned(a) == isassigned(b) &&
+               (!isassigned(a) || _history_snapshot_equal(a[], b[], seen))
+    elseif structured
+        return all(isdefined(a, field) == isdefined(b, field) &&
+                       (!isdefined(a, field) ||
+                        _history_snapshot_equal(getfield(a, field), getfield(b, field), seen))
+        for field in fieldnames(typeof(a)))
+    end
+    return isequal(a, b)
 end
 
 function _continue_history_conversation(base, snapshot, prompt, model)
     conv = aigenerate(vcat(snapshot, [UserMessage(prompt)]); model, return_all = true)
     lock(CONV_HISTORY_LOCK) do
         slot = findfirst(existing -> existing === base, CONV_HISTORY)
-        if isnothing(slot) || CONV_HISTORY[slot] != snapshot
+        if isnothing(slot) || !_history_snapshot_equal(CONV_HISTORY[slot], snapshot)
             throw(ArgumentError("Conversation changed or was evicted while this reply was pending; history was not updated."))
         end
         CONV_HISTORY[slot] = conv
