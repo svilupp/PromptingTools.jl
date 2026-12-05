@@ -285,7 +285,7 @@ function aigenerate(prompt_schema::AbstractGoogleSchema, prompt::ALLOWED_PROMPT_
             conv_rendered;
             system_instruction,
             http_kwargs,
-            api_kwargs...)
+            api_kwargs)
 
         content = r.text |> strip
 
