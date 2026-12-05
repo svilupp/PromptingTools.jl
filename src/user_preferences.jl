@@ -1864,7 +1864,10 @@ const MODEL_REGISTRY = ModelRegistry(registry, aliases)
     keys(m::ModelRegistry)
 Returns all the model names and aliases that are available from the registry.
 """
-Base.keys(m::ModelRegistry) = Set((keys(m.registry)..., keys(m.aliases)...))
+function Base.keys(m::ModelRegistry)
+    Set((keys(m.registry)...,
+        (alias for (alias, target) in m.aliases if haskey(m.registry, target))...))
+end
 
 # We overload the getindex function to allow for lookup via model aliases
 function Base.getindex(registry::ModelRegistry, key::String)
@@ -1886,7 +1889,8 @@ function Base.setindex!(registry::ModelRegistry, value::ModelSpec, key::String)
     registry.registry[key] = value
 end
 function Base.haskey(registry::ModelRegistry, key::String)
-    haskey(registry.registry, key) || haskey(registry.aliases, key)
+    haskey(registry.registry, key) ||
+        (haskey(registry.aliases, key) && haskey(registry.registry, registry.aliases[key]))
 end
 function Base.get(registry::ModelRegistry, key::String, default)
     if haskey(registry, key)
@@ -1896,8 +1900,11 @@ function Base.get(registry::ModelRegistry, key::String, default)
     end
 end
 function Base.delete!(registry::ModelRegistry, key::String)
-    haskey(registry.registry, key) && delete!(registry.registry, key)
-    haskey(registry.aliases, key) && delete!(registry.aliases, key)
+    if haskey(registry.registry, key)
+        delete!(registry.registry, key)
+        filter!(pair -> last(pair) != key, registry.aliases)
+    end
+    delete!(registry.aliases, key)
     return registry
 end
 
