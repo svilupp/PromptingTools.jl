@@ -25,8 +25,10 @@ end
 function _history_snapshot_equal(a, b, seen = IdDict{Any, IdDict{Any, Nothing}}())
     a === b && return true
     typeof(a) === typeof(b) || return false
-    structured = a isa AbstractDict || a isa AbstractArray || a isa Ref ||
-                 (isstructtype(typeof(a)) && fieldcount(typeof(a)) > 0)
+    structured = !isprimitivetype(typeof(a)) &&
+                 (a isa AbstractMessage || a isa AbstractDict || a isa AbstractArray ||
+                  a isa Ref || a isa Tuple || a isa NamedTuple)
+    structured || return isequal(a, b)
     if structured
         peers = get!(seen, a) do
             IdDict{Any, Nothing}()
