@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Save each automatically named conversation to a unique, exclusively created file.
 
 ### Updated
 
