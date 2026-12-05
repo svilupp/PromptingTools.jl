@@ -341,6 +341,8 @@ function aigenerate(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT
         api_key::AbstractString = "",
         streamcallback::Any = nothing,
         no_system_message::Bool = false,
+        http_kwargs::NamedTuple = (
+            retry_non_idempotent = true, retries = 3, readtimeout = 120),
         kwargs...)
     global MODEL_ALIASES
     # Resolve model alias to full model name
@@ -370,7 +372,7 @@ function aigenerate(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT
         previous_response_id = previous_response_id,
         tools = tools,
         streamcallback = streamcallback,
-        http_kwargs = (retry_non_idempotent = true, retries = 3, readtimeout = 120),
+        http_kwargs,
         api_kwargs = api_kwargs
     )
 
@@ -476,6 +478,8 @@ function aiextract(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT_
         verbose::Bool = true,
         strict::Union{Nothing, Bool} = true,
         no_system_message::Bool = false,
+        http_kwargs::NamedTuple = (
+            retry_non_idempotent = true, retries = 3, readtimeout = 120),
         kwargs...)
     global MODEL_ALIASES
     # Resolve model alias to full model name
@@ -536,7 +540,7 @@ function aiextract(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT_
         model_id,
         rendered.input;
         instructions = rendered.instructions,
-        http_kwargs = (retry_non_idempotent = true, retries = 3, readtimeout = 120),
+        http_kwargs,
         api_kwargs = merged_kwargs
     )
 
