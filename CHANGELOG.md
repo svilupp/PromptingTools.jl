@@ -9,8 +9,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Support Julia 1.15 development builds and verify them in CI.
+- OpenAI-compatible embedding and image operations now reject unsupported provider schemas before sending input or credentials to OpenAI.
+- Classification now returns an undecodable value for out-of-range indices and labels outside the offered choices.
 - Vision image attachment now accepts canonical `AbstractMessage` conversation vectors and preserves the original history.
 - Fixed `aiembed` (OpenAI-compatible and Ollama managed schemas) returning a one-column matrix instead of a vector for a single embedding on Julia 1.13, where `mapreduce(f, hcat, xs)` now calls `hcat` on a lone element.
+- AgentTools retry exhaustion now raises the documented budget error with `throw=true`.
+- Include the pending user prompt when generating with truncated conversation memory.
+- Preserve distinct generation samples when merging overlapping conversation memory.
+- Keep model registry deletion, alias membership, enumeration, and lookup consistent.
+- AgentTools now caps requested and admitted samples to the remaining generation budget.
+- AgentTools sample IDs are now unique within a tree, including random collisions.
+- Exhausted agent invocations now report failure before appending a new user prompt.
+- AgentTools evaluation restores the active conversation even when callbacks throw.
+- Expensive retry feedback now observes the sample receiving the feedback.
+- Code fixers now checkpoint completed rounds and resume failed rounds without duplicate prompts.
+- Code evaluation now clears stale diagnostics before validation and parsing failures.
+- Google rendering now merges complete runs of consecutive user messages.
+- Google generation now forwards explicit generation settings to GenerateContentConfig.
+- Save each automatically named conversation to a unique, exclusively created file.
+- Replace template metadata with the matching payload when loading an override.
+- Preserve loaded templates, metadata, and remembered paths after a failed reload.
+- Validate complete preference transactions before changing runtime or persisted settings.
+- Keep pending macro replies attached to their original conversation and reject stale or evicted turns.
+- Responses generation and extraction dry runs now render previews without constructing an HTTP request.
+- Responses requests now preserve role-ordered local user and assistant history instead of sending only the last user turn.
+- Responses generation, extraction, and streaming now honor caller-supplied HTTP retry and timeout options.
+- Named templates now expand to messages before Responses generation and extraction render the request.
+- Responses streaming now preserves incomplete and failed terminal status, usage, and metadata while retaining streamed text.
+- Responses generation and extraction now use the effective package OpenAI credential, while preserving explicit-key precedence.
 
 ### Updated
 

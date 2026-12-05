@@ -850,6 +850,8 @@ end
     @test ids == ["A", "B", "C"]
 end
 
+include("regressions/classification_choice_boundaries.jl")
+
 @testset "decode_choices" begin
     MODEL = "gpt-4-turbo"
     # Test decoding a choice based on its ID
