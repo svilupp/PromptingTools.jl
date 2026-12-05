@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Render Anthropic tool requests and their linked results when continuing a conversation.
 
 ### Updated
 

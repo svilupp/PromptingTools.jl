@@ -132,6 +132,28 @@ function render(schema::AbstractAnthropicSchema,
             push!(conversation,
                 Dict("role" => role4render(schema, msg),
                     "content" => [Dict{String, Any}("type" => "text", "text" => content)]))
+        elseif isaitoolrequest(msg)
+            blocks = Dict{String, Any}[]
+            if !isnothing(msg.content) && !isempty(msg.content)
+                push!(blocks, Dict("type" => "text", "text" => msg.content))
+            end
+            for tool in msg.tool_calls
+                input = isnothing(tool.args) ? JSON3.read(tool.raw) : tool.args
+                push!(blocks,
+                    Dict("type" => "tool_use", "id" => tool.tool_call_id,
+                        "name" => tool.name, "input" => input))
+            end
+            push!(conversation, Dict("role" => "assistant", "content" => blocks))
+        elseif istoolmessage(msg)
+            result = msg.content isa AbstractString ? msg.content : JSON3.write(msg.content)
+            block = Dict{String, Any}("type" => "tool_result",
+                "tool_use_id" => msg.tool_call_id, "content" => result)
+            if !isempty(conversation) && conversation[end]["role"] == "user" &&
+               first(conversation[end]["content"])["type"] == "tool_result"
+                push!(conversation[end]["content"], block)
+            else
+                push!(conversation, Dict("role" => "user", "content" => [block]))
+            end
         elseif isusermessagewithimages(msg)
             # Build message content
             content = Dict{String, Any}[Dict("type" => "text",
@@ -1078,7 +1100,8 @@ function aitools(prompt_schema::AbstractAnthropicSchema, prompt::ALLOWED_PROMPT_
                            args = tool_call[:input], name = tool_call[:name])
                        for tool_call in resp.response[:content]
                        if tool_call[:type] == "tool_use"]
-        content = finish_reason == "tool_use" ? nothing : content_str
+        content = finish_reason == "tool_use" && isempty(content_str) ? nothing :
+                  content_str
 
         # Extract usage using unified extraction
         usage = extract_usage(prompt_schema, resp; model_id, elapsed = time)
