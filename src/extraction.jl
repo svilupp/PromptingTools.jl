@@ -247,7 +247,7 @@ function to_json_schema(type::Type{T};
 end
 function to_json_schema(type::Type{<:Enum}; max_description_length::Int = 100,
         hidden_fields::AbstractVector{<:Union{AbstractString, Regex}} = String[])
-    enum_options = Base.Enums.namemap(type) |> values .|> string
+    enum_options = [string(item) for item in instances(type)]
     return Dict{String, Any}("type" => "string",
         "enum" => enum_options)
 end

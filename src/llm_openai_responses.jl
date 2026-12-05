@@ -137,18 +137,18 @@ Render messages for the OpenAI Responses API. Returns a NamedTuple with `input` 
 fields suitable for the `/responses` endpoint.
 
 The Responses API expects:
-- `input`: The user's input/question (from UserMessage)
+- `input`: A single user string or a role-ordered array of user and assistant messages
 - `instructions`: System-level instructions (from SystemMessage, optional)
 
 # Arguments
 - `schema::AbstractOpenAIResponseSchema`: The response schema
 - `messages::Vector{<:AbstractMessage}`: Messages to render
-- `conversation`: Previous conversation history (currently limited support)
+- `conversation`: Previous conversation history, included before the new messages
 - `no_system_message`: If true, don't add default system message
 - `kwargs...`: Placeholder replacements for templates
 
 # Returns
-- `NamedTuple{(:input, :instructions), Tuple{String, Union{Nothing, String}}}`: Rendered input and instructions
+- A NamedTuple containing rendered `input` and optional system `instructions`
 """
 function render(schema::AbstractOpenAIResponseSchema,
         messages::Vector{<:AbstractMessage};
@@ -158,24 +158,30 @@ function render(schema::AbstractOpenAIResponseSchema,
     # First, use NoSchema to process placeholders and organize messages
     processed = render(NoSchema(), messages; conversation, no_system_message, kwargs...)
 
-    # Extract system message (instructions) and user message (input)
+    # Keep local history in the same order as the visible conversation.
     system_msg = nothing
-    user_msg = nothing
+    input_messages = Dict{String, Any}[]
+    has_user = false
 
     for msg in processed
         if issystemmessage(msg)
             system_msg = msg
         elseif isusermessage(msg)
-            user_msg = msg
+            has_user = true
+            push!(input_messages, Dict("role" => "user", "content" => msg.content))
+        elseif isaimessage(msg)
+            push!(input_messages, Dict("role" => "assistant", "content" => msg.content))
+        else
+            throw(ArgumentError("Unsupported Responses history message: $(typeof(msg))"))
         end
     end
 
     # Responses API requires at least user input
-    if isnothing(user_msg)
+    if !has_user
         throw(ArgumentError("A UserMessage is required for the Responses API"))
     end
 
-    input = user_msg.content
+    input = length(input_messages) == 1 ? only(input_messages)["content"] : input_messages
     instructions = isnothing(system_msg) ? nothing : system_msg.content
 
     return (; input, instructions)
@@ -192,9 +198,9 @@ function render(schema::AbstractOpenAIResponseSchema, msg::AbstractMessage; kwar
     render(schema, [msg]; kwargs...)
 end
 
-# Render for AITemplate
+# Expand templates to messages; the operation performs the final wire render.
 function render(schema::AbstractOpenAIResponseSchema, template::AITemplate; kwargs...)
-    render(schema, render(template); kwargs...)
+    render(NoSchema(), template; kwargs...)
 end
 
 # Render for Symbol (template name)
@@ -355,10 +361,13 @@ function aigenerate(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT
         enable_websearch::Bool = false,
         model::AbstractString = MODEL_CHAT,
         return_all::Bool = false,
+        dry_run::Bool = false,
         verbose::Bool = true,
         api_key::AbstractString = "",
         streamcallback::Any = nothing,
         no_system_message::Bool = false,
+        http_kwargs::NamedTuple = (
+            retry_non_idempotent = true, retries = 3, readtimeout = 120),
         kwargs...)
     global MODEL_ALIASES
     # Resolve model alias to full model name
@@ -370,6 +379,10 @@ function aigenerate(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT
 
     # Process the prompt to get input and instructions using unified render
     rendered = render(schema, prompt; no_system_message, kwargs...)
+    if dry_run
+        return finalize_outputs(prompt, rendered, nothing;
+            return_all, dry_run, no_system_message, kwargs...)
+    end
 
     # Prepare tools if web search is enabled
     tools = Any[]
@@ -388,7 +401,7 @@ function aigenerate(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT
         previous_response_id = previous_response_id,
         tools = tools,
         streamcallback = streamcallback,
-        http_kwargs = (retry_non_idempotent = true, retries = 3, readtimeout = 120),
+        http_kwargs,
         api_kwargs = api_kwargs
     )
 
@@ -490,10 +503,13 @@ function aiextract(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT_
         return_type::Union{Type, AbstractTool},
         model::AbstractString = MODEL_CHAT,
         return_all::Bool = false,
+        dry_run::Bool = false,
         api_key::AbstractString = "",
         verbose::Bool = true,
         strict::Union{Nothing, Bool} = true,
         no_system_message::Bool = false,
+        http_kwargs::NamedTuple = (
+            retry_non_idempotent = true, retries = 3, readtimeout = 120),
         kwargs...)
     global MODEL_ALIASES
     # Resolve model alias to full model name
@@ -505,6 +521,10 @@ function aiextract(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT_
 
     # Process the prompt
     rendered = render(schema, prompt; no_system_message, kwargs...)
+    if dry_run
+        return finalize_outputs(prompt, rendered, nothing;
+            return_all, dry_run, no_system_message, kwargs...)
+    end
 
     # Use existing tool_call_signature utility to generate JSON schema
     # Note: Responses API text.format only supports a single schema, unlike Chat Completions tools
@@ -554,7 +574,7 @@ function aiextract(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT_
         model_id,
         rendered.input;
         instructions = rendered.instructions,
-        http_kwargs = (retry_non_idempotent = true, retries = 3, readtimeout = 120),
+        http_kwargs,
         api_kwargs = merged_kwargs
     )
 

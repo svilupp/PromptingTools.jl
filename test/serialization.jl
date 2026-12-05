@@ -69,8 +69,10 @@ end
     fn = joinpath(dir, "conversations.jsonl")
     save_conversations(fn, [messages])
     s = read(fn, String)
-    @test s ==
-          "{\"conversations\":[{\"value\":\"System message 1\",\"from\":\"system\"},{\"value\":\"User message\",\"from\":\"human\"},{\"value\":\"AI message\",\"from\":\"gpt\"},{\"value\":null,\"from\":\"assistant\"},{\"value\":\"x\",\"from\":\"tool\"}]}"
+    @test JSON3.read(s) == JSON3.read("""{"conversations":[
+        {"from":"system","value":"System message 1"},{"from":"human","value":"User message"},
+        {"from":"gpt","value":"AI message"},{"from":"assistant","value":null},
+        {"from":"tool","value":"x"}]}""")
 end
 
 @testset "Serialization - TracerMessage" begin

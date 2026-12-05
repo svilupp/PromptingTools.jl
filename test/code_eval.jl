@@ -14,7 +14,7 @@ using PromptingTools: extract_module_name
         @test cb.success == true
         @test isvalid(cb)
         @test cb.stdout == "Hello\n"
-        @test cb.output.a == 1
+        @test Base.invokelatest(getproperty, cb.output, :a) == 1
     end
     # Test that it captures parsing errors
     let cb = AICode(; code = """
@@ -147,8 +147,8 @@ splitx(aaa) = 2
     # Test prefix and suffix
     cb = AICode(; code = "x=1")
     eval!(cb; prefix = "a=1", suffix = "b=2")
-    @test cb.output.a == 1
-    @test cb.output.b == 2
+    @test Base.invokelatest(getproperty, cb.output, :a) == 1
+    @test Base.invokelatest(getproperty, cb.output, :b) == 2
 
     # Whether to capture stdout
     cb = AICode(; code = "println(\"Hello\")")
@@ -228,6 +228,7 @@ splitx(aaa) = 2
 
     cb = AICode("""
        @testset "Example Tests" begin
+           println("inside retained testset")
            x = 1 + 1
            @test x == 2
            @test y == 2
@@ -236,7 +237,7 @@ splitx(aaa) = 2
        @test_throws AssertionError func(1)
        y = 3 + 3
        """; expression_transform = :remove_test_items)
-    @test occursin("Example Tests", cb.stdout)
+    @test occursin("inside retained testset", cb.stdout)
     @test !occursin("y == 2", cb.stdout)
     @test !occursin("func(1)", cb.stdout)
     @test cb.stdout != ""
@@ -254,7 +255,7 @@ end
         @test isnothing(cb.error)
         @test cb.success == true
         @test cb.stdout == "Hello\n"
-        @test cb.output.a == 1
+        @test Base.invokelatest(getproperty, cb.output, :a) == 1
     end
 
     # Test auto-eval=false
@@ -284,7 +285,7 @@ b=2
         @test isnothing(cb.error)
         @test cb.success == true
         @test cb.stdout == "hello\nworld\n"
-        @test cb.output.b == 2
+        @test Base.invokelatest(getproperty, cb.output, :b) == 2
     end
 
     # Fallback extraction method
@@ -303,7 +304,7 @@ b=2
         @test isnothing(cb.error)
         @test cb.success == true
         @test cb.stdout == "hello\nworld\n"
-        @test cb.output.b == 2
+        @test Base.invokelatest(getproperty, cb.output, :b) == 2
     end
 
     # skip_unsafe=true
@@ -402,4 +403,26 @@ end
     code1 = AICode("print(\"Hello\")"; safe_eval = true)
     code2 = AICode("print(\"Hello\")"; safe_eval = false)
     @test code1 != code2
+end
+
+@testset "eval! clears diagnostics on every attempt" begin
+    cb = AICode(; code = "x = 1\nerror(\"failed\")")
+    eval!(cb)
+    @test !isempty(cb.error_lines)
+    @test cb.success == false
+    for code in ("", "x = (", "using MissingPackageForEvaluationTest", "Pkg.add(\"Test\")")
+        cb.code = code
+        eval!(cb)
+        @test cb.success == false
+        @test cb.error isa Exception
+        @test isempty(cb.error_lines)
+        @test isnothing(cb.output)
+        @test isnothing(cb.stdout)
+    end
+    cb.code = "x = 2"
+    eval!(cb)
+    @test isvalid(cb)
+    @test isnothing(cb.error)
+    @test isempty(cb.error_lines)
+    @test cb.output.x == 2
 end

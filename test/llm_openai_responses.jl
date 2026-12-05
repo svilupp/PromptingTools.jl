@@ -5,6 +5,8 @@ using PromptingTools: aigenerate, aiextract, create_response, call_cost
 using PromptingTools: tool_call_signature, parse_tool
 using PromptingTools: issystemmessage, isusermessage, isaimessage
 
+include("regressions/responses_conversation_input.jl")
+
 @testset "render-OpenAIResponses" begin
     schema = OpenAIResponseSchema()
 
@@ -57,6 +59,8 @@ using PromptingTools: issystemmessage, isusermessage, isaimessage
         @test_throws ArgumentError render(schema, [SystemMessage("Only system")])
     end
 end
+
+include("regressions/responses_dry_run.jl")
 
 @testset "aigenerate-OpenAIResponses" begin
     # Create a test schema with mock response
@@ -142,6 +146,8 @@ end
     end
 end
 
+include("regressions/responses_http_policy.jl")
+
 @testset "create_response-TestEcho" begin
     mock_response = Dict{Symbol, Any}(
         :id => "resp_test",
@@ -161,6 +167,8 @@ end
     @test schema.inputs.input == "Test input"
     @test schema.inputs.instructions == "Test instructions"
 end
+
+include("regressions/responses_templates.jl")
 
 @testset "Response content extraction" begin
     # Test extraction of content from various response formats

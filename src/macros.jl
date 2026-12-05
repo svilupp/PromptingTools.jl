@@ -1,3 +1,37 @@
+# History updates are short critical sections; provider calls run outside the lock.
+function _new_history_conversation(prompt, model)
+    conv = aigenerate(prompt; model, return_all = true)
+    lock(CONV_HISTORY_LOCK) do
+        push_conversation!(CONV_HISTORY, conv, MAX_HISTORY_LENGTH)
+    end
+    return last(conv)
+end
+
+function _log_history_message(msg)
+    @info "AIMessage> $(msg.content)"
+    return msg
+end
+
+function _history_snapshot()
+    lock(CONV_HISTORY_LOCK) do
+        @assert !isempty(CONV_HISTORY) "No conversation history found. Please use `ai\"\"` instead."
+        base = last(CONV_HISTORY)
+        return base, copy(base)
+    end
+end
+
+function _continue_history_conversation(base, snapshot, prompt, model)
+    conv = aigenerate(vcat(snapshot, [UserMessage(prompt)]); model, return_all = true)
+    lock(CONV_HISTORY_LOCK) do
+        slot = findfirst(existing -> existing === base, CONV_HISTORY)
+        if isnothing(slot) || CONV_HISTORY[slot] != snapshot
+            throw(ArgumentError("Conversation changed or was evicted while this reply was pending; history was not updated."))
+        end
+        CONV_HISTORY[slot] = conv
+    end
+    return last(conv)
+end
+
 """
     ai"user_prompt"[model_alias] -> AIMessage
 
@@ -32,14 +66,9 @@ result = ai"What is `1.23 * 100 + 1`?"gpt4t
 ```
 """
 macro ai_str(user_prompt, flags...)
-    global CONV_HISTORY, MAX_HISTORY_LENGTH
     model = isempty(flags) ? :MODEL_CHAT : esc(only(flags))
     prompt = Meta.parse("\"$(escape_string(user_prompt))\"")
-    quote
-        conv = aigenerate($(esc(prompt)); model = $model, return_all = true)
-        push_conversation!($(esc(CONV_HISTORY)), conv, $(esc(MAX_HISTORY_LENGTH)))
-        last(conv)
-    end
+    :(_new_history_conversation($(esc(prompt)), $model))
 end
 
 """
@@ -74,25 +103,18 @@ ai!"What do you think about that?"gpt4t
 - This macro should be used when you want to maintain the context of an ongoing conversation (ie, the last `ai""` message).
 - It automatically accesses and updates the global conversation history.
 - If no conversation history is found, it raises an assertion error, suggesting to initiate a new conversation using `ai""` instead.
+- If the original conversation changes or is evicted while a reply is pending, it raises `ArgumentError` and preserves the current history. The asynchronous `aai!""` macro reports this through its task.
 
 ## Important
 Ensure that the conversation history is not too long to maintain relevancy and coherence in the AI's responses. The history length is managed by `MAX_HISTORY_LENGTH`.
 """
 macro ai!_str(user_prompt, flags...)
-    global CONV_HISTORY
     model = isempty(flags) ? :MODEL_CHAT : esc(only(flags))
     prompt = Meta.parse("\"$(escape_string(user_prompt))\"")
     quote
-        @assert !isempty($(esc(CONV_HISTORY))) "No conversation history found. Please use `ai\"\"` instead."
-        # grab the last conversation
-        old_conv = $(esc(CONV_HISTORY))[end]
-        conv = aigenerate(vcat(old_conv, [UserMessage($(esc(prompt)))]);
-            model = $model,
-            return_all = true)
-        # replace the last conversation with the new one
-        $(esc(CONV_HISTORY))[end] = conv
-        # 
-        last(conv)
+        let (base, snapshot) = _history_snapshot()
+            _continue_history_conversation(base, snapshot, $(esc(prompt)), $model)
+        end
     end
 end
 
@@ -115,42 +137,25 @@ m = aai"Say Hi!"gpt4;
 # [ Info: AIMessage> Hello! How can I assist you today?
 """
 macro aai_str(user_prompt, flags...)
-    global CONV_HISTORY, MAX_HISTORY_LENGTH, CONV_HISTORY_LOCK
     model = isempty(flags) ? :MODEL_CHAT : esc(only(flags))
     prompt = Meta.parse("\"$(escape_string(user_prompt))\"")
     quote
         Threads.@spawn begin
-            conv = aigenerate($(esc(prompt)); model = $model, return_all = true)
-            lock($(esc(CONV_HISTORY_LOCK))) do
-                push_conversation!($(esc(CONV_HISTORY)), conv, $(esc(MAX_HISTORY_LENGTH)))
-            end
-            @info "AIMessage> $(last(conv).content)" # display the result once it's ready
-            last(conv)
+            msg = _new_history_conversation($(esc(prompt)), $model)
+            _log_history_message(msg)
         end
     end
 end
 
 macro aai!_str(user_prompt, flags...)
-    global CONV_HISTORY, CONV_HISTORY_LOCK
     model = isempty(flags) ? :MODEL_CHAT : esc(only(flags))
     prompt = Meta.parse("\"$(escape_string(user_prompt))\"")
     quote
-        @assert !isempty($(esc(CONV_HISTORY))) "No conversation history found. Please use `aai\"\"` instead."
-        Threads.@spawn begin
-            # grab the last conversation
-            old_conv = $(esc(CONV_HISTORY))[end]
-
-            # send to AI
-            conv = aigenerate(vcat(old_conv, [UserMessage($(esc(prompt)))]);
-                model = $model,
-                return_all = true)
-
-            # replace the last conversation with the new one
-            lock($(esc(CONV_HISTORY_LOCK))) do
-                $(esc(CONV_HISTORY))[end] = conv
+        let (base, snapshot) = _history_snapshot()
+            Threads.@spawn begin
+                msg = _continue_history_conversation(base, snapshot, $(esc(prompt)), $model)
+                _log_history_message(msg)
             end
-            @info "AIMessage> $(last(conv).content)" # display the result once it's ready
-            last(conv)
         end
     end
 end
