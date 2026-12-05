@@ -237,13 +237,14 @@ function load_templates!(dir_templates::Union{String, Nothing} = nothing;
                     template, metadata_msgs = load_template(joinpath(root, file))
                     # add to store
                     if haskey(staged_store, template_name)
-                        @warn("Template $(template_name) already exists, overwriting! Metadata will be duplicated.")
+                        @warn("Template $(template_name) already exists, overwriting!")
                     end
                     staged_store[template_name] = template
 
                     # add metadata to store
                     metadata = build_template_metadata(
                         template, template_name, metadata_msgs)
+                    filter!(entry -> entry.name != template_name, staged_metadata)
                     push!(staged_metadata, metadata)
                 end
             end

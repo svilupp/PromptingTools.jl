@@ -122,6 +122,39 @@ end
     @test schema3.inputs == expected_template_rendered
 end
 
+@testset "Template overrides update traced metadata" begin
+    old_store = copy(PT.TEMPLATE_STORE)
+    old_metadata = copy(PT.TEMPLATE_METADATA)
+    try
+        mktempdir() do dir
+            for version in ("v1", "v2")
+                folder = mkpath(joinpath(dir, version))
+                PT.save_template(joinpath(folder, "OverrideVersion.json"),
+                    [UserMessage("payload $version")]; version)
+                load_templates!(folder; remember_path = false)
+            end
+            schema = TestEchoOpenAISchema(;
+                response = Dict(
+                :choices => [Dict(:message => Dict(:content => "reply"))]))
+            traced = aigenerate(PT.TracerSchema(schema), :OverrideVersion; verbose = false)
+            @test last(schema.inputs)["content"] == "payload v2"
+            @test PT.meta(traced)[:template_version] == "v2"
+            @test PT.meta(traced)[:template_name] == :OverrideVersion
+            @test count(m -> m.name == :OverrideVersion, PT.TEMPLATE_METADATA) == 1
+            @test only(aitemplates(:OverrideVersion)).user_preview == "payload v2"
+            # An unrelated template and metadata survive the override.
+            @test PT.TEMPLATE_STORE[:JudgeIsItTrue] == old_store[:JudgeIsItTrue]
+            @test only(aitemplates(:JudgeIsItTrue)) ==
+                  only(filter(m -> m.name == :JudgeIsItTrue, old_metadata))
+        end
+    finally
+        empty!(PT.TEMPLATE_STORE)
+        merge!(PT.TEMPLATE_STORE, old_store)
+        empty!(PT.TEMPLATE_METADATA)
+        append!(PT.TEMPLATE_METADATA, old_metadata)
+    end
+end
+
 @testset "Template reload publishes only complete loads" begin
     old_paths = copy(PT.TEMPLATE_PATH)
     try
