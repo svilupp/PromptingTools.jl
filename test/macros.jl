@@ -221,7 +221,8 @@ end
             cycle[:self] = cycle
             traced = PT.TracerMessage(UserMessage("original");
                 meta = Dict{Symbol, Any}(:nested => Dict(:items => [1, 2]),
-                    :counter => Ref(3), :cycle => cycle))
+                    :counter => Ref(3), :cycle => cycle, :integer => big"12",
+                    :decimal => big"1.25"))
             push!(CONV_HISTORY, PT.AbstractMessage[traced])
             pending = aai!"P"mutablehistorygate
             @test timedwait(() -> isready(begun), 10) == :ok
@@ -245,6 +246,8 @@ end
                 @test PT.meta(retained)[:counter][] == 3
                 @test PT.meta(retained)[:cycle][:self] === PT.meta(retained)[:cycle]
                 @test PT.meta(retained)[:cycle][:items] == [1, 2]
+                @test PT.meta(retained)[:integer] == big"12"
+                @test PT.meta(retained)[:decimal] == big"1.25"
             end
         end
         # Replay identity changes matter even when rendered content is identical.
