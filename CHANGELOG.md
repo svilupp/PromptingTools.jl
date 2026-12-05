@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Keep documented concrete struct descriptions in generated schemas and tools when the struct has a custom abstract supertype.
 - Stage transcript, template, and JSONL file writes before atomic publication so failed writes preserve existing files and leave no incomplete automatic logs.
 - Support Julia 1.15 development builds and verify them in CI.
 - OpenAI-compatible embedding and image operations now reject unsupported provider schemas before sending input or credentials to OpenAI.

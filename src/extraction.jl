@@ -175,12 +175,15 @@ get_arg_names(f::Function) = get_arg_names(get_method(f))
 "Get the argument types from a function, ignores keyword arguments!!"
 get_arg_types(f::Function) = get_arg_types(get_method(f))
 
-"Extract the docstring from a type or function."
+"Extract the docstring from a concrete record type or a function."
 function extract_docstring(
         type::Union{Type, Function}; max_description_length::Int = 100)
-    ## plain struct has supertype Any
-    ## we ignore the ones that are subtypes for now (to prevent picking up Dicts, etc.)
-    if (type isa Type && (supertype(type) == Any)) || (type isa Function)
+    # Describe concrete data records regardless of their abstract supertype,
+    # while keeping generic scalar/collection help out of generated schemas.
+    is_record = type isa Type && isconcretetype(type) && isstructtype(type) &&
+                !(type <: Union{Number, AbstractString, AbstractArray, AbstractDict,
+                    AbstractSet, Tuple, NamedTuple, Type, Function})
+    if is_record || type isa Function
         docs = Docs.doc(type) |> string
         ## Covers two known cases: "No documentation found.\n\n" and "No documentation found for private symbol."
         if !startswith(docs, "No documentation found")
