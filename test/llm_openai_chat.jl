@@ -1233,6 +1233,8 @@ end
     @test msg_return_all[end].tool_calls[1].args[:date] == "2023-05-01"
 end
 
+include("regressions/vision_conversation_attachment.jl")
+
 @testset "aiscan-OpenAI" begin
     ## Test with single sample and log_probs samples
     response = Dict(
