@@ -316,7 +316,7 @@ function airetry!(f_cond::Function, aicall::AICallBlock,
             ## condition not met, but no budget
             balance_str = "(Retries: $(config.retries)/$(max_retries), Calls: $(config.calls)/$(max_calls))."
             if throw
-                throw(ErrorException("Maximum retry budget reached $balance_str"))
+                Base.throw(ErrorException("Maximum retry budget reached $balance_str"))
             else
                 verbose > 0 &&
                     @info "Condition not met, but maximum retry budget was reached $balance_str"
