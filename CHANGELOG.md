@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Keep pending macro replies attached to their original conversation and reject stale or evicted turns.
 
 ### Updated
 
