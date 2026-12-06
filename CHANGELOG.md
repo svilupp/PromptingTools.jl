@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Split traced agent response batches into independently selectable samples within the admitted generation budget, preserving past replies when run IDs repeat.
 - Include native Google thinking tokens once in output cost estimates while keeping visible output and provider total counts distinct.
 - Use patched Vite 6.4.5 for the docs through a scoped VitePress override.
 - Restore generated reference anchors and internal links between documentation pages.

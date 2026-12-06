@@ -123,6 +123,8 @@ end
     @test split_multi_samples([]) == [[]]
 end
 
+include("regressions/traced_sample_batches.jl")
+
 @testset "truncate_conversation" begin
     conversation = [
         PT.SystemMessage("Hello"),

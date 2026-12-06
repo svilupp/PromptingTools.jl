@@ -48,24 +48,45 @@ function extract_config(kwargs, default_config::T) where {T}
     return NamedTuple(new_kwargs), config
 end
 
-"If the conversation has multiple AIMessage samples, split them into separate conversations with the common past."
-function split_multi_samples(conv)
+_sample_message(msg) = msg
+_sample_message(msg::PT.AbstractTracerMessage) = _sample_message(PT.unwrap(msg))
+
+"Split a response batch into individual conversations, retaining supplied history even when run IDs repeat."
+function split_multi_samples(conv, history = ())
     ## shortcircuit if the conversation is too short, has no AIMessage or has no integer sample_id
-    if length(conv) <= 1 || !(last(conv) isa PT.AIMessage) ||
-       isnothing(last(conv).sample_id)
+    if length(conv) <= 1 || !PT.isaimessage(last(conv)) ||
+       isnothing(_sample_message(last(conv)).sample_id)
         return [conv]
     end
 
-    split_convos = typeof(conv)[]
-    run_id = last(conv).run_id
-    ## Extract the common history for all new samples
-    past_conv = filter(x -> !PT.isaimessage(x) || x.run_id != run_id, conv)
-    for i in eachindex(conv)
-        if PT.isaimessage(conv[i]) && conv[i].run_id == run_id
-            push!(split_convos, vcat(copy(past_conv)..., conv[i]))
-        end
+    run_id = _sample_message(last(conv)).run_id
+    is_sample(msg) = PT.isaimessage(msg) && _sample_message(msg).run_id == run_id
+    sample_key(msg) = (msg.sample_id, msg.content)
+
+    # Rendering may wrap or copy history. Match each prior occurrence once so a
+    # new sample with the same run ID, sample ID, and content can still be admitted.
+    history_counts = Dict{Tuple{Union{Nothing, Int}, Union{Nothing, AbstractString}}, Int}()
+    for msg in history
+        is_sample(msg) || continue
+        key = sample_key(_sample_message(msg))
+        history_counts[key] = get(history_counts, key, 0) + 1
     end
-    return split_convos
+
+    past_conv = empty(conv)
+    samples = empty(conv)
+    for msg in conv
+        if is_sample(msg)
+            key = sample_key(_sample_message(msg))
+            remaining = get(history_counts, key, 0)
+            if remaining == 0
+                push!(samples, msg)
+                continue
+            end
+            history_counts[key] = remaining - 1
+        end
+        push!(past_conv, msg)
+    end
+    return [vcat(past_conv, sample) for sample in samples]
 end
 
 """
