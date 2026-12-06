@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed `aiembed` (OpenAI-compatible and Ollama managed schemas) returning a one-column matrix instead of a vector for a single embedding on Julia 1.13, where `mapreduce(f, hcat, xs)` now calls `hcat` on a lone element.
 - AgentTools retry exhaustion now raises the documented budget error with `throw=true`.
 - Include the pending user prompt when generating with truncated conversation memory.
+- Preserve distinct generation samples, including traced messages, when merging overlapping conversation memory.
 
 ### Updated
 - Queue documentation previews and releases so simultaneous deployments preserve each other.

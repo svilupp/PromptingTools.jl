@@ -229,10 +229,14 @@ function batch_start_index(array_length::Integer, n::Integer, batch_size::Intege
     return max(1, batch_start)
 end
 
+# Tracers forward message properties through getproperty, not propertynames.
+_memory_sample_id(msg) = hasproperty(msg, :sample_id) ? msg.sample_id : nothing
+_memory_sample_id(msg::AbstractTracerMessage) = _memory_sample_id(unwrap(msg))
+
 """
     append!(mem::ConversationMemory, msgs::Vector{<:AbstractMessage})
 
-Smart append that handles duplicate messages based on run IDs.
+Smart append that handles duplicate messages based on run and sample IDs.
 Only appends messages that are newer than the latest matching message in memory.
 """
 function Base.append!(mem::ConversationMemory, msgs::Vector{<:AbstractMessage})
@@ -247,9 +251,11 @@ function Base.append!(mem::ConversationMemory, msgs::Vector{<:AbstractMessage})
         msg = msgs[idx]
 
         # Find matching message in memory based on run_id if present
-        match_idx = if hasproperty(msg, :run_id)
-            findlast(
-                m -> hasproperty(m, :run_id) && m.run_id == msg.run_id, @view(mem.conversation[run_id_indices]))
+        match_idx = if hasproperty(msg, :run_id) && !isnothing(msg.run_id)
+            findlast(@view(mem.conversation[run_id_indices])) do m
+                m.run_id == msg.run_id &&
+                    _memory_sample_id(m) == _memory_sample_id(msg)
+            end
         else
             findlast(m -> m == msg, mem.conversation)
         end

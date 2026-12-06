@@ -194,3 +194,51 @@ end
         delete!(PT.MODEL_REGISTRY, "pending-memory-echo")
     end
 end
+
+@testset "ConversationMemory sample overlap identity" begin
+    samples = AbstractMessage[
+        AIMessage("one"; run_id = 22, sample_id = 1),
+        AIMessage("two"; run_id = 22, sample_id = 2),
+        AIMessage("three"; run_id = 22, sample_id = 3),
+        UserMessage("next"), AIMessage("other run"; run_id = 23)]
+    whole = ConversationMemory()
+    append!(whole, samples)
+    for split in eachindex(samples)
+        mem = ConversationMemory()
+        append!(mem, samples[1:split])
+        append!(mem, samples)
+        @test mem.conversation == whole.conversation
+        append!(mem, samples)
+        @test mem.conversation == whole.conversation
+    end
+    # Legacy messages with no sample ID retain run-based overlap behavior.
+    legacy = AIMessage("legacy"; run_id = 24)
+    mem = ConversationMemory(AbstractMessage[legacy])
+    append!(mem, AbstractMessage[legacy, UserMessage("new")])
+    @test length(mem) == 2
+    # Unkeyed messages use their full value instead of sharing a null identity.
+    a, b = AIMessage("a"; run_id = nothing), AIMessage("b"; run_id = nothing)
+    mem = ConversationMemory(AbstractMessage[a])
+    append!(mem, AbstractMessage[a, b])
+    @test mem.conversation == [a, b]
+end
+
+@testset "ConversationMemory traced sample overlap" begin
+    for message in (AIMessage, PT.DataMessage)
+        samples = AbstractMessage[
+            PT.TracerMessage(message(; content = "one", run_id = 32, sample_id = 1)),
+            PT.TracerMessage(message(; content = "two", run_id = 32, sample_id = 2)),
+            PT.TracerMessage(message(; content = "three", run_id = 32, sample_id = 3))]
+        whole = ConversationMemory()
+        append!(whole, samples)
+        for split in eachindex(samples)
+            mem = ConversationMemory()
+            append!(mem, samples[1:split])
+            append!(mem, samples)
+            @test mem.conversation == whole.conversation
+            @test [m.content for m in mem.conversation] == ["one", "two", "three"]
+            append!(mem, samples)
+            @test mem.conversation == whole.conversation
+        end
+    end
+end
