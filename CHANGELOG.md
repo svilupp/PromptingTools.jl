@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Verify the documented maximum distance for empty inputs to longest-common-subsequence matching.
 - Keep wrapped message text within the requested character width, including Unicode words, existing line breaks and one-column output.
 - Removed unused Vitest from documentation dependencies, eliminating GHSA-5xrq-8626-4rwp from the docs dependency graph.
 - Stage transcript, template, and JSONL file writes before atomic publication so failed writes preserve existing files and leave no incomplete automatic logs.

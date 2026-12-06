@@ -148,8 +148,10 @@ end
     @test distance_longest_common_subsequence("xyzut", "abced") == 1
     @test distance_longest_common_subsequence("xyzut", "") == 1
 
-    # Test for empty string, they are the same, but we need to treat them as different
-    @test_broken distance_longest_common_subsequence("", "") == 0.0
+    # An empty query or candidate always has the maximum distance.
+    @test distance_longest_common_subsequence("", "") == 1.0
+    @test distance_longest_common_subsequence("", "candidate") == 1.0
+    @test distance_longest_common_subsequence("", ["", "candidate"]) == [1.0, 1.0]
 
     # Test for partial common subsequence -> full match for seq2
     @test distance_longest_common_subsequence("abcde", "ace") == 0.0
