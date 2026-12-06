@@ -3,7 +3,7 @@ const __pageData = JSON.parse('{"title":"Working with Google AI Studio","descrip
 const _sfc_main = { name: "examples/working_with_google_ai_studio.md" };
 function _sfc_render(_ctx, _cache, $props, $setup, $data, $options) {
   return openBlock(), createElementBlock("div", null, [..._cache[0] || (_cache[0] = [
-    createStaticVNode("", 22)
+    createStaticVNode("", 21)
   ])]);
 }
 const working_with_google_ai_studio = /* @__PURE__ */ _export_sfc(_sfc_main, [["render", _sfc_render]]);
