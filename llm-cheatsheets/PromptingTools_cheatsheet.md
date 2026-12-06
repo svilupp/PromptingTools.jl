@@ -9,7 +9,7 @@ PromptingTools.jl is a Julia package for easy interaction with AI language model
 using Pkg
 Pkg.add("PromptingTools")
 using PromptingTools
-const PT = PromptingTools # Optional alias for convenience
+const PT = PromptingTools
 
 # Set OpenAI API key (or use ENV["OPENAI_API_KEY"])
 PT.set_preferences!("OPENAI_API_KEY" => "your-api-key")
@@ -154,15 +154,15 @@ msg = aiscan("Describe the image"; image_path = "julia.png", model = "gpt4v")
 ```julia
 # Create multi-turn conversations with AI models
 conversation = [
-    SystemMessage("You're master Yoda from Star Wars."),
-    UserMessage("I have feelings for my {{object}}. What should I do?")
+    PT.SystemMessage("You're master Yoda from Star Wars."),
+    PT.UserMessage("I have feelings for my {{object}}. What should I do?")
 ]
 
 # Generate a response within the conversation context
 msg = aigenerate(conversation; object = "old iPhone")
 
 # Continue and extend the conversation
-new_conversation = vcat(conversation..., msg, UserMessage("Thank you, master Yoda!"))
+new_conversation = vcat(conversation..., msg, PT.UserMessage("Thank you, master Yoda!"))
 aigenerate(new_conversation)
 ```
 
@@ -171,22 +171,26 @@ aigenerate(new_conversation)
 ### Create a New Template
 ```julia
 # Define reusable templates for common query patterns
-tpl = create_template("You are a helpful assistant", "Translate '{{text}}' to {{language}}")
+tpl = PT.create_template("You are a helpful assistant", "Translate '{{text}}' to {{language}}")
 
 # Create a template with a default system message
-tpl = create_template(; user = "Summarize {{article}}")
+tpl = PT.create_template(; user = "Summarize {{article}}")
 
 # Create and immediately load a template into memory
-tpl = create_template("You are a poet", "Write a poem about {{topic}}"; load_as = :PoetryWriter)
+tpl = PT.create_template("You are a poet", "Write a poem about {{topic}}"; load_as = :PoetryWriter)
 
 # Create a template with multiple placeholders
-tpl = create_template(; system = "You are a chef", user = "Create a recipe for {{dish}} with {{ingredients}}")
+tpl = PT.create_template(; system = "You are a chef", user = "Create a recipe for {{dish}} with {{ingredients}}")
 
 # Save a template to a file for later use
-save_template("templates/ChefRecipe.json", tpl)
+mkpath("templates")
+PT.save_template("templates/ChefRecipe.json", tpl)
 
 # Load previously saved templates
-tpl = load_templates!("path/to/templates")
+PT.load_templates!("templates")
+
+# Generate from the template registered under its filename
+aigenerate(:ChefRecipe; dish = "pasta", ingredients = "tomatoes and basil")
 ```
 
 ### Using Templates
@@ -211,8 +215,8 @@ aigenerate(:TemplateNameHere;
 
 # Use a complex template with multiple placeholders
 conversation = [
-    SystemMessage("You're master {{character}} from {{universe}}."),
-    UserMessage("I have feelings for my {{object}}. What should I do?")
+    PT.SystemMessage("You're master {{character}} from {{universe}}."),
+    PT.UserMessage("I have feelings for my {{object}}. What should I do?")
 ]
 msg = aigenerate(conversation;
     character = "Yoda",

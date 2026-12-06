@@ -48,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Save each automatically named conversation to a unique, exclusively created file.
 - Restore numeric content and tracing identifiers when loading a saved traced embedding.
 - Replace template metadata with the matching payload when loading an override.
+- Qualify unexported template helpers and message constructors in both PromptingTools cheatsheets.
 - Preserve loaded templates, metadata, and remembered paths after a failed reload.
 - Serialize template registration and lookup so concurrent successful loads retain both templates.
 - Validate complete preference transactions before changing runtime or persisted settings.
