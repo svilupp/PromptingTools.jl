@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Preserve loaded templates, metadata, and remembered paths after a failed reload.
 - Validate complete preference transactions before changing runtime or persisted settings.
 - Keep pending macro replies attached to their original conversation and reject stale, mutated, or evicted turns.
+- Preserve identity-keyed tracing metadata in pending history snapshots while still rejecting key and value edits.
 - Responses generation and extraction dry runs now render previews without constructing an HTTP request.
 - Responses requests now preserve role-ordered local user and assistant history instead of sending only the last user turn.
 - Responses generation, extraction, and streaming now honor caller-supplied HTTP retry and timeout options.
