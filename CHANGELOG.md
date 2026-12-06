@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Retain the pending prompt when retrying an agent call before its first successful sample.
 - Include the pending user prompt when generating with truncated conversation memory.
 - Preserve distinct generation samples, including traced messages, when merging overlapping conversation memory.
+- Honor explicit paths and metadata across traced operations and nested tracers.
 - Keep model registry deletion, alias membership, enumeration, and lookup consistent.
 - AgentTools now caps requested and admitted samples to the remaining generation budget.
 - Preserve explicit API temperatures in lazy agent calls, including zero and per-run overrides.
