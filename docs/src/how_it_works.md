@@ -504,16 +504,18 @@ result.content
 
 ### Response Extras
 
-The `AIMessage` returned by the Responses API includes additional information in the `extras` field:
+The `AIMessage` returned by the Responses API exposes standardized token usage in `usage` and additional response information in `extras`:
 
 ```julia
 msg = aigenerate(schema, "Hello!"; model="gpt-5-mini")
 
 msg.extras[:response_id]        # ID for continuing conversations
 msg.extras[:reasoning_content]  # Vector of reasoning summaries (for reasoning models)
-msg.extras[:usage]              # Token usage details
+msg.usage                       # Standardized TokenUsage
 msg.extras[:full_response]      # Complete API response
 ```
+
+For raw provider token counters, use `msg.extras[:full_response]["usage"]`.
 
 ### Chat Completions vs Responses API Comparison
 
