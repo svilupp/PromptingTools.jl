@@ -243,7 +243,6 @@ function run!(aicall::AICallBlock;
     ## Locate the parent node in samples node, if it's the first call, we'll fall back to `aicall.samples` itself
     parent_node = find_node(aicall.samples, aicall.active_sample_id) |>
                   x -> isnothing(x) ? aicall.samples : x
-    initial_call = isempty(aicall.samples.children)
     ## Obtain the new API kwargs (if we need to tweak parameters)
     new_api_kwargs = merge(get(aicall.kwargs, :api_kwargs, NamedTuple()),
         get(kwargs, :api_kwargs, NamedTuple()),
@@ -287,10 +286,16 @@ function run!(aicall::AICallBlock;
             isempty(conv_list) && throw(ArgumentError("AI call returned no samples"))
             for conv in Iterators.take(conv_list, remaining)
                 ## save the sample into our sample tree
+                first_sample = isempty(aicall.samples.children)
                 node = expand!(parent_node, conv; success = true)
                 aicall.active_sample_id = node.id
+                aicall.conversation = node.data
                 aicall.config.calls += 1
                 samples_collected += 1
+                if first_sample
+                    aicall.samples.data = copy(conv)
+                    pop!(aicall.samples.data)
+                end
             end
             aicall.success = true
         catch e
@@ -316,8 +321,7 @@ function run!(aicall::AICallBlock;
         aicall.kwargs = remove_used_kwargs(aicall.kwargs, aicall.conversation)
         ## If first sample (parent == root node), 
         ## make sure that root node sample has a conversation to retry from
-        if current_node.parent.id == aicall.samples.id &&
-           (initial_call || isempty(aicall.samples.data))
+        if current_node.parent.id == aicall.samples.id && isempty(aicall.samples.data)
             aicall.samples.data = copy(aicall.conversation)
             pop!(aicall.samples.data)  # remove the last AI message
         end

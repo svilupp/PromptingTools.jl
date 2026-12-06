@@ -248,6 +248,8 @@ end
     end
 end
 
+include("regressions/partial_sample_state.jl")
+
 @testset "AICall exhausted invocation preserves completed conversation" begin
     attempts = Ref(0)
     provider = function (conversation; kwargs...)
