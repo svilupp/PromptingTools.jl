@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Update the Google tutorial and native API reference for explicit schema selection, system instructions, and provider token counts.
+- Include native Google thinking tokens once in output cost estimates while keeping visible output and provider total counts distinct.
 - Use patched Vite 6.4.5 for the docs through a scoped VitePress override.
 - Correct rendering tests to assert supplied prompt substitutions while preserving missing placeholders, assistant replies, and replayed history.
 - Keep documented concrete struct descriptions in generated schemas and tools when the struct has a custom abstract supertype.
@@ -38,14 +39,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Exhausted agent invocations now report failure before appending a new user prompt.
 - AgentTools evaluation restores the active conversation even when callbacks throw.
 - Expensive retry feedback now observes the sample receiving the feedback.
+- Resume a failed code fixer initial generation before requesting refinement feedback.
 - Code fixers now checkpoint completed rounds and resume failed rounds without duplicate prompts.
+- Drain captured stdout during code evaluation so large finite output can complete without filling the pipe.
 - Code evaluation now clears stale diagnostics before validation and parsing failures.
+- Truncate code-fixer feedback on character boundaries, including captured Unicode output.
 - Google rendering now merges complete runs of consecutive user messages.
 - Google generation now forwards explicit generation settings to GenerateContentConfig.
 - Keep the Google missing-key test local when a developer has configured credentials.
 - Save each automatically named conversation to a unique, exclusively created file.
 - Restore numeric content and tracing identifiers when loading a saved traced embedding.
 - Replace template metadata with the matching payload when loading an override.
+- Qualify unexported template helpers and message constructors in both PromptingTools cheatsheets.
 - Preserve loaded templates, metadata, and remembered paths after a failed reload.
 - Serialize template registration and lookup so concurrent successful loads retain both templates.
 - Validate complete preference transactions before changing runtime or persisted settings.
@@ -67,9 +72,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Resolve registered provider semantics for raw-absent usage totals so Claude aliases and canonical model names count the same distinct tokens.
 - Accept null usage and token detail objects in OpenAI-compatible responses.
 - Count ordinary Anthropic input and cache reads independently when estimating cost.
+- Price one-hour Anthropic cache writes at their own rate and fall back to the five-minute rate for aggregate-only usage.
 - Sum billable conversation turns with missing run IDs and ignore annotations and metadata.
+- Include costs stored in normalized message usage when summing conversation costs.
 - Apply the documented GPT-6 long-input tier above 272,000 input tokens for regular and cached usage.
 - Render Anthropic tool requests and their linked results when continuing a conversation.
+- Replay Anthropic signed and redacted thinking blocks in their original order during tool continuations.
 
 ### Updated
 - Queue documentation previews and releases so simultaneous deployments preserve each other.
