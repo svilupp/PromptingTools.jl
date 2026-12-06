@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Save each automatically named conversation to a unique, exclusively created file.
 - Replace template metadata with the matching payload when loading an override.
 - Preserve loaded templates, metadata, and remembered paths after a failed reload.
+- Validate complete preference transactions before changing runtime or persisted settings.
 
 ### Updated
 - Queue documentation previews and releases so simultaneous deployments preserve each other.
