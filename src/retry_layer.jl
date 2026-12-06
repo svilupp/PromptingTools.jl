@@ -253,7 +253,13 @@ function custom_retry_layer(
         custom_retry_status_codes = RETRY_CONFIG.status_codes,
         custom_retry_show_headers::Bool = RETRY_CONFIG.show_headers
 )
-    return function (req; kw...)
+    defaults = (; custom_retry_enabled, custom_retry_max_retries, custom_retry_base_delay,
+        custom_retry_status_codes, custom_retry_show_headers)
+    return function (req; custom_retry_enabled::Bool = defaults.custom_retry_enabled,
+            custom_retry_max_retries::Int = defaults.custom_retry_max_retries,
+            custom_retry_base_delay::Real = defaults.custom_retry_base_delay,
+            custom_retry_status_codes = defaults.custom_retry_status_codes,
+            custom_retry_show_headers::Bool = defaults.custom_retry_show_headers, kw...)
         # If retries are disabled, just pass through to the handler
         if !custom_retry_enabled
             return handler(req; kw...)
