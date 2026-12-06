@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Keep documented concrete struct descriptions in generated schemas and tools when the struct has a custom abstract supertype.
 - Verify the documented maximum distance for empty inputs to longest-common-subsequence matching.
 - Keep wrapped message text within the requested character width, including Unicode words, existing line breaks and one-column output.
 - Removed unused Vitest from documentation dependencies, eliminating GHSA-5xrq-8626-4rwp from the docs dependency graph.
