@@ -443,14 +443,21 @@ function call_cost(prompt_tokens::Int, completion_tokens::Int, model::String;
     cost = prompt_tokens * input_rate + completion_tokens * output_rate
     return cost
 end
+function _has_usage_cost(usage::TokenUsage)
+    usage.cost > 0 || get(usage.extras, :cost_aggregated, false) === true
+end
+
 function call_cost(msg, model::String = "")
-    cost = if !isnothing(msg.cost)
-        msg.cost
-    else
-        @assert !isempty(model) "`model` must be provided to calculate cost"
-        call_cost(msg.tokens[1], msg.tokens[2], model)
+    usage = hasproperty(msg, :usage) ? msg.usage : nothing
+    if usage isa TokenUsage && _has_usage_cost(usage)
+        return usage.cost
+    elseif !isnothing(msg.cost)
+        return msg.cost
+    elseif isempty(model) && usage isa TokenUsage && !isempty(usage.model_id)
+        return call_cost(usage)
     end
-    return cost
+    @assert !isempty(model) "`model` must be provided to calculate cost"
+    return call_cost(msg.tokens[1], msg.tokens[2], model)
 end
 ## dispatch for array -> take unique messages only (eg, for multiple samples we count only once)
 function call_cost(conv::AbstractVector, model::String = "")
@@ -591,8 +598,7 @@ If cost is already calculated in the usage struct, returns that value.
 """
 function call_cost(usage::TokenUsage)
     # If cost already calculated, return it
-    (usage.cost > 0 || get(usage.extras, :cost_aggregated, false) === true) &&
-        return usage.cost
+    _has_usage_cost(usage) && return usage.cost
     # If no model_id, can't calculate
     isempty(usage.model_id) && return 0.0
     # Calculate with cache support
