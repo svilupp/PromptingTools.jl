@@ -6,7 +6,7 @@
 using Pkg
 Pkg.add("PromptingTools")
 using PromptingTools
-const PT = PromptingTools # Optional alias for convenience
+const PT = PromptingTools
 
 # Set OpenAI API key (or use ENV["OPENAI_API_KEY"])
 PT.set_preferences!("OPENAI_API_KEY" => "your-api-key")
@@ -97,38 +97,38 @@ msg = aiscan("Describe the image"; image_path = "julia.png", model = "gpt4v")
 
 # Create a conversation
 conversation = [
-    SystemMessage("You're master Yoda from Star Wars."),
-    UserMessage("I have feelings for my {{object}}. What should I do?")]
+    PT.SystemMessage("You're master Yoda from Star Wars."),
+    PT.UserMessage("I have feelings for my {{object}}. What should I do?")]
 
 # Generate response
 msg = aigenerate(conversation; object = "old iPhone")
 
 # Continue the conversation
-new_conversation = vcat(conversation..., msg, UserMessage("Thank you, master Yoda!"))
+new_conversation = vcat(conversation..., msg, PT.UserMessage("Thank you, master Yoda!"))
 aigenerate(new_conversation)
 
 # Create a New Template
 # Basic usage
-create_template("You are a helpful assistant", "Translate '{{text}}' to {{language}}")
+PT.create_template("You are a helpful assistant", "Translate '{{text}}' to {{language}}")
 
 # With default system message
-create_template(user = "Summarize {{article}}")
+PT.create_template(user = "Summarize {{article}}")
 
 # Load template into memory
-create_template("You are a poet", "Write a poem about {{topic}}"; load_as = :PoetryWriter)
+PT.create_template("You are a poet", "Write a poem about {{topic}}"; load_as = :PoetryWriter)
 
 # Use placeholders
-create_template("You are a chef", "Create a recipe for {{dish}} with {{ingredients}}")
+chef_template = PT.create_template("You are a chef", "Create a recipe for {{dish}} with {{ingredients}}")
 
 # Save template to file
-save_template("templates/ChefRecipe.json", chef_template)
+mkpath("templates")
+PT.save_template("templates/ChefRecipe.json", chef_template)
 
 # Load saved templates
-load_templates!("path/to/templates")
+PT.load_templates!("templates")
 
-# Use created templates
-aigenerate(template; variable1 = "value1", variable2 = "value2")
-aigenerate(:TemplateName; variable1 = "value1", variable2 = "value2")
+# Generate from the template registered under its filename
+aigenerate(:ChefRecipe; dish = "pasta", ingredients = "tomatoes and basil")
 
 # Using Templates
 
@@ -154,8 +154,8 @@ aigenerate(:TemplateNameHere;
 
 # Example with a complex template
 conversation = [
-    SystemMessage("You're master {{character}} from {{universe}}."),
-    UserMessage("I have feelings for my {{object}}. What should I do?")]
+    PT.SystemMessage("You're master {{character}} from {{universe}}."),
+    PT.UserMessage("I have feelings for my {{object}}. What should I do?")]
 msg = aigenerate(conversation;
     character = "Yoda",
     universe = "Star Wars",
