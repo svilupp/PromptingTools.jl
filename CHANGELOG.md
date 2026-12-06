@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Preserve explicit API temperatures in lazy agent calls, including zero and per-run overrides.
 - AgentTools sample IDs are now unique within a tree, including random collisions.
 - Exhausted agent invocations now report failure before appending a new user prompt.
+- Keep admitted agent samples and the active conversation aligned after partial provider failures and continuation.
 - AgentTools evaluation restores the active conversation even when callbacks throw.
 - Expensive retry feedback now observes the sample receiving the feedback.
 - Resume a failed code fixer initial generation before requesting refinement feedback.
