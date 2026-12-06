@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Recheck a shared HTTP cooldown before every attempt when another request extends the pause.
 - Honor per-request retry options supplied through HTTP and provider calls.
 - Handle mixed-case rate-limit headers, HTTP dates, and malformed retry hints.
+- Use provider token totals without recounting cached inputs or reasoning, including mixed-provider usage sums.
 
 ### Updated
 - Queue documentation previews and releases so simultaneous deployments preserve each other.
