@@ -46,3 +46,44 @@
         close(server)
     end
 end
+
+@testset "Responses retains text when the terminal envelope is absent" begin
+    mode = Ref(:missing)
+    requests = Ref(0)
+    event(name, value) = "event: $name\ndata: $(JSON3.write(value))\n\n"
+    server = HTTP.serve!("127.0.0.1", 0; listenany = true, verbose = -1) do req
+        requests[] += 1
+        # Exercise the defensive fallback for both missing and null response objects.
+        terminal = mode[] == :missing ? (; type = "response.incomplete") :
+                   (; type = "response.incomplete", response = nothing)
+        frames = event("response.created",
+                     (; type = "response.created",
+                         response = (;
+                             id = "created-fixture", status = "in_progress", output = []))) *
+                 event("response.output_text.delta",
+                     (; type = "response.output_text.delta", delta = "fallback fixture")) *
+                 event("response.incomplete", terminal)
+        HTTP.Response(200, ["Content-Type" => "text/event-stream"], frames)
+    end
+    try
+        url = "http://127.0.0.1:$(HTTP.port(server))/responses"
+        for variant in (:missing, :null)
+            mode[] = variant
+            before = requests[]
+            callback = PT.StreamCallback(; out = IOBuffer())
+            result = aigenerate(OpenAIResponseSchema(), "fixture";
+                api_key = "synthetic", api_kwargs = (; url), streamcallback = callback,
+                http_kwargs = (; retry = false, retries = 0, readtimeout = 3), verbose = false)
+            @test requests[] == before + 1
+            @test result.content == "fallback fixture"
+            @test result.finish_reason == "in_progress"
+            @test result.tokens == (0, 0)
+            @test result.extras[:response_id] == "created-fixture"
+            @test length(callback.chunks) == 3
+            @test last(callback.chunks).event == Symbol("response.incomplete")
+            @test isnothing(get(last(callback.chunks).json, :response, nothing))
+        end
+    finally
+        close(server)
+    end
+end
