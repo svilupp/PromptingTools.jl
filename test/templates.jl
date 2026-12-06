@@ -192,3 +192,80 @@ end
         append!(PT.TEMPLATE_PATH, old_paths)
     end
 end
+
+@testset "Registered template reload preserves the public lifecycle" begin
+    old_store = copy(PT.TEMPLATE_STORE)
+    old_metadata = copy(PT.TEMPLATE_METADATA)
+    old_paths = copy(PT.TEMPLATE_PATH)
+    try
+        mktempdir() do dir
+            first_dir = mkpath(joinpath(dir, "first"))
+            last_dir = mkpath(joinpath(dir, "last"))
+            first_file = joinpath(first_dir, "ReloadLifecycleA.json")
+            last_file = joinpath(last_dir, "ReloadLifecycleB.json")
+            PT.save_template(first_file, [UserMessage("disk A1 {{name}}")]; version = "a1")
+            PT.save_template(last_file, [UserMessage("disk B1")]; version = "b1")
+            load_templates!(first_dir)
+            load_templates!(last_dir)
+            @test PT.TEMPLATE_PATH[(end - 1):end] == [first_dir, last_dir]
+
+            # A failed disk refresh must preserve an unsaved, usable override too.
+            in_memory = @test_logs (
+                :warn, "Template ReloadLifecycleA already exists, overwriting!") create_template(
+                "in-memory system", "in-memory {{name}}"; load_as = :ReloadLifecycleA)
+            @test render(AITemplate(:ReloadLifecycleA)) == in_memory
+            @test only(aitemplates(:ReloadLifecycleA)).version == "-"
+            before_store = copy(PT.TEMPLATE_STORE)
+            before_metadata = copy(PT.TEMPLATE_METADATA)
+            before_paths = copy(PT.TEMPLATE_PATH)
+            PT.save_template(first_file, [UserMessage("disk A2 {{name}}")]; version = "a2")
+            write(last_file, "[")
+            @test_throws ArgumentError load_templates!()
+            @test PT.TEMPLATE_STORE == before_store
+            @test PT.TEMPLATE_METADATA == before_metadata
+            @test PT.TEMPLATE_PATH == before_paths
+
+            schema = TestEchoOpenAISchema(;
+                response = Dict(:choices => [Dict(:message => Dict(:content => "reply"))]))
+            reply = aigenerate(PT.TracerSchema(schema), :ReloadLifecycleA;
+                name = "Ada", verbose = false)
+            @test last(schema.inputs)["content"] == "in-memory Ada"
+            @test PT.meta(reply)[:template_version] == "-"
+
+            # The documented no-argument reload publishes all remembered paths together.
+            PT.save_template(last_file, [UserMessage("disk B2")]; version = "b2")
+            @test load_templates!() === nothing
+            @test render(AITemplate(:ReloadLifecycleA)) == [UserMessage("disk A2 {{name}}")]
+            @test render(AITemplate(:ReloadLifecycleB)) == [UserMessage("disk B2")]
+            @test only(aitemplates(:ReloadLifecycleA)).version == "a2"
+            @test only(aitemplates(:ReloadLifecycleB)).version == "b2"
+            reply = aigenerate(PT.TracerSchema(schema), :ReloadLifecycleA;
+                name = "Ada", verbose = false)
+            @test last(schema.inputs)["content"] == "disk A2 Ada"
+            @test PT.meta(reply)[:template_version] == "a2"
+
+            # Deleted files and explicit clears invalidate both lookup and discovery.
+            rm(last_file)
+            load_templates!()
+            @test isempty(aitemplates(:ReloadLifecycleB))
+            @test_throws ErrorException("Template ReloadLifecycleB not found in TEMPLATE_STORE") render(
+                AITemplate(:ReloadLifecycleB))
+            @test PT.remove_templates!() === nothing
+            @test isempty(PT.TEMPLATE_STORE)
+            @test isempty(PT.TEMPLATE_METADATA)
+            @test PT.TEMPLATE_PATH == before_paths
+            @test_throws ErrorException("Template ReloadLifecycleA not found in TEMPLATE_STORE") render(
+                AITemplate(:ReloadLifecycleA))
+            load_templates!()
+            @test render(AITemplate(:ReloadLifecycleA)) == [UserMessage("disk A2 {{name}}")]
+            @test only(aitemplates(:ReloadLifecycleA)).version == "a2"
+        end
+    finally
+        empty!(PT.TEMPLATE_STORE)
+        merge!(PT.TEMPLATE_STORE, old_store)
+        empty!(PT.TEMPLATE_METADATA)
+        append!(PT.TEMPLATE_METADATA, old_metadata)
+        empty!(PT.TEMPLATE_PATH)
+        append!(PT.TEMPLATE_PATH, old_paths)
+    end
+end
