@@ -244,9 +244,9 @@ function run!(aicall::AICallBlock;
     parent_node = find_node(aicall.samples, aicall.active_sample_id) |>
                   x -> isnothing(x) ? aicall.samples : x
     ## Obtain the new API kwargs (if we need to tweak parameters)
-    new_api_kwargs = merge(get(aicall.kwargs, :api_kwargs, NamedTuple()),
-        get(kwargs, :api_kwargs, NamedTuple()),
-        (; temperature = aicall.config.temperature))
+    new_api_kwargs = merge((; temperature = aicall.config.temperature),
+        get(aicall.kwargs, :api_kwargs, NamedTuple()),
+        get(kwargs, :api_kwargs, NamedTuple()))
     ## Collect n_samples in a loop
     ## if API supports it, you can speed it up via `api_kwargs=(; n= n_samples)` to generate them at once
     samples_collected = 0
