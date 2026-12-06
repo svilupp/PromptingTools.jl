@@ -91,9 +91,7 @@ function aicodefixer_feedback(::CodeSuccess, cb::AICode;
     stdout_str = if isnothing(cb.stdout) || isempty(cb.stdout)
         ""
     else
-        temp = string(cb.stdout)
-        end_idx = min(length(temp), nextind(temp, 0, max_length))
-        "\n\n**Output Captured:** $(temp[begin:end_idx])"
+        "\n\n**Output Captured:** $(first(string(cb.stdout), max_length))"
     end
     "Execution has been successful (no errors detected). Consider adding 1-2 challenging unit tests to improve the main function - use `@test` macro, organize them in `@testset begin .. end` block.$(stdout_str)"
 end
@@ -106,8 +104,7 @@ function aicodefixer_feedback(::CodeFailedParse,
     error_ = split(string(cb.error), "JuliaSyntax.SourceFile")[begin]
     chunk_length = isnothing(cb.stdout) || isempty(cb.stdout) ? max_length :
                    max_length ÷ 2
-    end_idx = min(length(error_), nextind(error_, 0, chunk_length))
-    "**Parsing Error Detected:** $(error_[begin:end_idx])"
+    "**Parsing Error Detected:** $(first(error_, chunk_length))"
 end
 
 function aicodefixer_feedback(::CodeFailedEval,
@@ -142,8 +139,9 @@ function aicodefixer_feedback(::CodeFailedEval,
     if !isnothing(cb.stdout) && !isempty(string(cb.stdout))
         ## Add the optional STDOUT (for test failures)
         chunk_length = max_length - sum(length, feedback)
-        end_idx = min(length(cb.stdout), nextind(cb.stdout, 0, chunk_length))
-        push!(feedback, "**Output Captured:**\n $(cb.stdout[begin:end_idx])")
+        if chunk_length > 0
+            push!(feedback, "**Output Captured:**\n $(first(string(cb.stdout), chunk_length))")
+        end
     end
 
     return isempty(feedback) ? "No feedback provided." : join(feedback, "\n\n")
