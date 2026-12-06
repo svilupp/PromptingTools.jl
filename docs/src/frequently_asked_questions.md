@@ -153,7 +153,7 @@ Quick fix: just provide kwarg `api_key` with your key to the `aigenerate` functi
 
 This error is thrown when the OpenAI API key is not available in 1) local preferences or 2) environment variables (`ENV["OPENAI_API_KEY"]`).
 
-First, check if you can access the key by running `ENV["OPENAI_API_KEY"]` in the Julia REPL. If it returns `nothing`, the key is not set.
+First, check if you can access the key by running `get(ENV, "OPENAI_API_KEY", nothing)` in the Julia REPL. If it returns `nothing`, the key is not set.
 
 If the key is set, but you still get the error, there was a rare bug in earlier versions where if you first precompiled PromptingTools without the API key, it would remember it and "compile away" the `get(ENV,...)` function call. If you're experiencing this bug on the latest version of PromptingTools, please open an issue on GitHub.
 
@@ -258,8 +258,8 @@ ENV["OPENAI_API_KEY"] = "your-api-key"
 ```
 
 As a one-off, you can: 
-- set it in the terminal before launching Julia: `export OPENAI_API_KEY = <your key>`
-- set it in your `setup.jl` (make sure not to commit it to GitHub!)
+- set it in the terminal before launching Julia: `export OPENAI_API_KEY="your-api-key"`
+- set it in your `startup.jl` (make sure not to commit it to GitHub!)
 
 Make sure to start Julia from the same terminal window where you set the variable.
 Easy check in Julia, run `ENV["OPENAI_API_KEY"]` and you should see your key!
