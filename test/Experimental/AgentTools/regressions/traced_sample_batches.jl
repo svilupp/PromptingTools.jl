@@ -1,4 +1,4 @@
-using OpenAI
+using OpenAI, Random
 using PromptingTools.Experimental.AgentTools: split_multi_samples
 
 struct TracedBatchSchema <: PT.AbstractOpenAISchema
@@ -65,4 +65,81 @@ end
     @test length(split) == 2
     @test last(split[1]) === answers[2]
     @test last(split[2]) === answers[3]
+end
+
+struct RepeatedBatchRunSchema <: PT.AbstractOpenAISchema
+    requests::Vector{Int}
+end
+function OpenAI.create_chat(schema::RepeatedBatchRunSchema, key::AbstractString,
+        model::AbstractString, conversation; n = 1, kwargs...)
+    push!(schema.requests, n)
+    # OpenAI generation draws an Int32 run ID after the provider returns.
+    Random.seed!(4242)
+    request = length(schema.requests)
+    return (; status = 200,
+        response = Dict(:choices =>
+            [Dict(:message => Dict(:content => "answer-$request-$sample"))
+             for sample in 1:n]))
+end
+
+@testset "Repeated run IDs preserve incoming assistant history" begin
+    message_run_id(msg) = (PT.istracermessage(msg) ? PT.unwrap(msg) : msg).run_id
+    for wrap in (identity, PT.TracerSchema), placement in (:adjacent, :separated, :keyword)
+
+        provider = RepeatedBatchRunSchema(Int[])
+        schema = wrap(provider)
+        config() = RetryConfig(; n_samples = 2, max_calls = 2)
+        api_kwargs = (; n = 2, temperature = 0.0)
+        initial = AIGenerate(
+            schema, "first"; config = config(), api_kwargs, verbose = false)
+        run!(initial; verbose = 0)
+        old_reply = last(initial.conversation)
+        history = copy(initial.conversation)
+        if placement != :adjacent
+            push!(history, PT.UserMessage("next"))
+        end
+        continuation = if placement == :keyword
+            AIGenerate(
+                schema, "next"; conversation = initial.conversation, config = config(),
+                api_kwargs, verbose = false)
+        else
+            AIGenerate(schema, history; config = config(), api_kwargs, verbose = false)
+        end
+        run!(continuation; verbose = 0)
+
+        @test provider.requests == [2, 2]
+        @test continuation.config.calls == 2
+        @test length(continuation.samples.children) == 2
+        @test [last(node.data).content for node in continuation.samples.children] ==
+              ["answer-2-1", "answer-2-2"]
+        for node in continuation.samples.children
+            @test message_run_id(last(node.data)) == message_run_id(old_reply)
+            @test getproperty.(node.data[begin:(end - 1)], :content) ==
+                  getproperty.(history, :content)
+        end
+    end
+end
+
+@testset "Custom interleaved batch retains repeated replies by occurrence" begin
+    old = PT.TracerMessage(PT.AIMessage("repeated"; run_id = 42, sample_id = 1);
+        meta = Dict{Symbol, Any}(:position => :old))
+    response = PT.TracerMessage(PT.AIMessage("repeated"; run_id = 42, sample_id = 1);
+        meta = Dict{Symbol, Any}(:position => :new))
+    other = PT.TracerMessage(PT.AIMessage("other"; run_id = 42, sample_id = 2))
+    note = PT.UserMessage("interleaved note")
+    prompt = PT.AbstractMessage[PT.UserMessage("first"), old]
+    provider = function (conv; kwargs...)
+        append!(conv, (response, note, other))
+    end
+    call = AICall(provider, prompt; config = RetryConfig(; n_samples = 2, max_calls = 2))
+    run!(call; verbose = 0)
+
+    @test call.config.calls == 2
+    @test length(call.samples.children) == 2
+    @test last(call.samples.children[1].data) === response
+    @test last(call.samples.children[2].data) === other
+    for node in call.samples.children
+        @test node.data[2] === old
+        @test node.data[3] === note
+    end
 end

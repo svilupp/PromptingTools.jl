@@ -272,6 +272,10 @@ function run!(aicall::AICallBlock;
         end
         ## Call the API with try-catch (eg, catch API errors, bad user inputs, etc.)
         try
+            # Snapshot the input before custom providers can append to it.
+            supplied_history = get(kwargs, :conversation, get(aicall.kwargs, :conversation, nothing))
+            input_history = supplied_history isa AbstractVector{<:PT.AbstractMessage} ?
+                            vcat(supplied_history, conversation) : copy(conversation)
             ## Note: always return all conversation (including prompt)
             result = if isnothing(schema)
                 aicall.func(conversation; aicall.kwargs..., kwargs...,
@@ -282,7 +286,7 @@ function run!(aicall::AICallBlock;
             end
             # unpack multiple samples (if present; if not, it will be a single sample in a vector)
             isempty(result) && throw(ArgumentError("AI call returned no samples"))
-            conv_list = split_multi_samples(result)
+            conv_list = split_multi_samples(result, input_history)
             isempty(conv_list) && throw(ArgumentError("AI call returned no samples"))
             for conv in Iterators.take(conv_list, remaining)
                 ## save the sample into our sample tree
