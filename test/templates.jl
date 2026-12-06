@@ -269,3 +269,23 @@ end
         append!(PT.TEMPLATE_PATH, old_paths)
     end
 end
+
+@testset "Concurrent template registrations retain both directories" begin
+    mktempdir() do root
+        left = mkpath(joinpath(root, "one"))
+        right = mkpath(joinpath(root, "two"))
+        PT.save_template(joinpath(left, "Left.json"), [PT.UserMessage("left")])
+        PT.save_template(joinpath(right, "Right.json"), [PT.UserMessage("right")])
+        for _ in 1:5
+            store = Dict{Symbol, Any}()
+            metadata_store = PT.AITemplateMetadata[]
+            @sync begin
+                @async PT.load_templates!(left; store, metadata_store, remember_path = false)
+                @async PT.load_templates!(right; store, metadata_store, remember_path = false)
+            end
+            @test Set(keys(store)) == Set([:Left, :Right])
+            @test only(PT.aitemplates(:Left; metadata_store)).user_preview == "left"
+            @test only(PT.aitemplates(:Right; metadata_store)).user_preview == "right"
+        end
+    end
+end

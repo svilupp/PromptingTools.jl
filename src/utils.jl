@@ -443,14 +443,21 @@ function call_cost(prompt_tokens::Int, completion_tokens::Int, model::String;
     cost = prompt_tokens * input_rate + completion_tokens * output_rate
     return cost
 end
+function _has_usage_cost(usage::TokenUsage)
+    usage.cost > 0 || get(usage.extras, :cost_aggregated, false) === true
+end
+
 function call_cost(msg, model::String = "")
-    cost = if !isnothing(msg.cost)
-        msg.cost
-    else
-        @assert !isempty(model) "`model` must be provided to calculate cost"
-        call_cost(msg.tokens[1], msg.tokens[2], model)
+    usage = hasproperty(msg, :usage) ? msg.usage : nothing
+    if usage isa TokenUsage && _has_usage_cost(usage)
+        return usage.cost
+    elseif !isnothing(msg.cost)
+        return msg.cost
+    elseif isempty(model) && usage isa TokenUsage && !isempty(usage.model_id)
+        return call_cost(usage)
     end
-    return cost
+    @assert !isempty(model) "`model` must be provided to calculate cost"
+    return call_cost(msg.tokens[1], msg.tokens[2], model)
 end
 ## dispatch for array -> take unique messages only (eg, for multiple samples we count only once)
 function call_cost(conv::AbstractVector, model::String = "")
@@ -540,7 +547,9 @@ const CACHE_DISCOUNTS = Dict{
 Calculate cost with cache discounts applied.
 
 Cache read tokens are charged at `(1 - read_discount) * prompt_cost`.
-Cache write tokens are charged at `(1 + write_premium) * prompt_cost`.
+Cache write tokens are charged at `(1 + write_premium) * prompt_cost` by default.
+For Anthropic this is the five-minute rate. Pass the one-hour subset of the aggregate
+cache writes as `cache_write_1h` to charge those tokens at twice the base input rate.
 
 # Arguments
 - `input_tokens::Int`: Regular input tokens (total, including cache-hit tokens)
@@ -559,6 +568,7 @@ function call_cost_with_cache(
         input_tokens::Int, output_tokens::Int,
         cache_read::Int, cache_write::Int,
         model::String;
+        cache_write_1h::Int = 0,
         cost_of_token_prompt::Number = get(MODEL_REGISTRY, model,
             (; cost_of_token_prompt = 0.0)).cost_of_token_prompt,
         cost_of_token_generation::Number = get(MODEL_REGISTRY, model,
@@ -574,8 +584,10 @@ function call_cost_with_cache(
     # Cache read: discounted rate
     cache_read_cost = cache_read * cost_of_token_prompt * (1.0 - discounts.read_discount)
 
-    # Cache write: premium rate (Anthropic charges extra for cache writes)
-    cache_write_cost = cache_write * cost_of_token_prompt * (1.0 + discounts.write_premium)
+    # Cache writes are partitioned by TTL, with aggregate-only writes using the default premium.
+    cache_write_cost = (cache_write - cache_write_1h) *
+                       cost_of_token_prompt * (1.0 + discounts.write_premium)
+    cache_write_1h > 0 && (cache_write_cost += cache_write_1h * cost_of_token_prompt * 2)
 
     # Output cost (unchanged)
     output_cost = output_tokens * cost_of_token_generation
@@ -591,15 +603,17 @@ If cost is already calculated in the usage struct, returns that value.
 """
 function call_cost(usage::TokenUsage)
     # If cost already calculated, return it
-    (usage.cost > 0 || get(usage.extras, :cost_aggregated, false) === true) &&
-        return usage.cost
+    _has_usage_cost(usage) && return usage.cost
     # If no model_id, can't calculate
     isempty(usage.model_id) && return 0.0
     # Calculate with cache support
     call_cost_with_cache(
-        _usage_cost_input_tokens(usage), usage.output_tokens,
+        _usage_cost_input_tokens(usage),
+        get(usage.extras, :billable_output_tokens, usage.output_tokens),
         usage.cache_read_tokens, usage.cache_write_tokens,
-        usage.model_id
+        usage.model_id;
+        cache_write_1h = _anthropic_cache_write_1h(
+            get(usage.extras, :raw_usage, nothing), usage.cache_write_tokens)
     )
 end
 

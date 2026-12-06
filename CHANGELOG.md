@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Decode numeric classification labels according to the advertised direct-label or ordinal encoding instead of silently swapping offered digit labels.
+- Include native Google thinking tokens once in output cost estimates while keeping visible output and provider total counts distinct.
 - Use patched Vite 6.4.5 for the docs through a scoped VitePress override.
 - Correct rendering tests to assert supplied prompt substitutions while preserving missing placeholders, assistant replies, and replayed history.
 - Keep documented concrete struct descriptions in generated schemas and tools when the struct has a custom abstract supertype.
@@ -27,8 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Vision image attachment now accepts canonical `AbstractMessage` conversation vectors and preserves the original history.
 - Fixed `aiembed` (OpenAI-compatible and Ollama managed schemas) returning a one-column matrix instead of a vector for a single embedding on Julia 1.13, where `mapreduce(f, hcat, xs)` now calls `hcat` on a lone element.
 - AgentTools retry exhaustion now raises the documented budget error with `throw=true`.
+- Retain the pending prompt when retrying an agent call before its first successful sample.
 - Include the pending user prompt when generating with truncated conversation memory.
 - Preserve distinct generation samples, including traced messages, when merging overlapping conversation memory.
+- Honor explicit paths and metadata across traced operations and nested tracers.
 - Keep model registry deletion, alias membership, enumeration, and lookup consistent.
 - AgentTools now caps requested and admitted samples to the remaining generation budget.
 - Preserve explicit API temperatures in lazy agent calls, including zero and per-run overrides.
@@ -36,15 +39,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Exhausted agent invocations now report failure before appending a new user prompt.
 - AgentTools evaluation restores the active conversation even when callbacks throw.
 - Expensive retry feedback now observes the sample receiving the feedback.
+- Resume a failed code fixer initial generation before requesting refinement feedback.
 - Code fixers now checkpoint completed rounds and resume failed rounds without duplicate prompts.
+- Drain captured stdout during code evaluation so large finite output can complete without filling the pipe.
 - Code evaluation now clears stale diagnostics before validation and parsing failures.
+- Truncate code-fixer feedback on character boundaries, including captured Unicode output.
 - Google rendering now merges complete runs of consecutive user messages.
 - Google generation now forwards explicit generation settings to GenerateContentConfig.
+- Keep the Google missing-key test local when a developer has configured credentials.
 - Save each automatically named conversation to a unique, exclusively created file.
+- Restore numeric content and tracing identifiers when loading a saved traced embedding.
 - Replace template metadata with the matching payload when loading an override.
+- Qualify unexported template helpers and message constructors in both PromptingTools cheatsheets.
 - Preserve loaded templates, metadata, and remembered paths after a failed reload.
+- Serialize template registration and lookup so concurrent successful loads retain both templates.
 - Validate complete preference transactions before changing runtime or persisted settings.
+- Clear REPL history when retention is disabled and keep it empty after restart.
 - Keep pending macro replies attached to their original conversation and reject stale, mutated, or evicted turns.
+- Preserve identity-keyed tracing metadata in pending history snapshots while still rejecting key and value edits.
 - Responses generation and extraction dry runs now render previews without constructing an HTTP request.
 - Responses requests now preserve role-ordered local user and assistant history instead of sending only the last user turn.
 - Send only the new suffix after a matching local response ID during Responses server continuation, preserving disjoint local context and the full returned transcript.
@@ -60,9 +72,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Resolve registered provider semantics for raw-absent usage totals so Claude aliases and canonical model names count the same distinct tokens.
 - Accept null usage and token detail objects in OpenAI-compatible responses.
 - Count ordinary Anthropic input and cache reads independently when estimating cost.
+- Price one-hour Anthropic cache writes at their own rate and fall back to the five-minute rate for aggregate-only usage.
 - Sum billable conversation turns with missing run IDs and ignore annotations and metadata.
+- Include costs stored in normalized message usage when summing conversation costs.
 - Apply the documented GPT-6 long-input tier above 272,000 input tokens for regular and cached usage.
 - Render Anthropic tool requests and their linked results when continuing a conversation.
+- Replay Anthropic signed and redacted thinking blocks in their original order during tool continuations.
 
 ### Updated
 - Queue documentation previews and releases so simultaneous deployments preserve each other.

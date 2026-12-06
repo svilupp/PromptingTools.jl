@@ -350,22 +350,7 @@ function eval!(cb::AbstractCodeBlock, expr::Expr;
     cb.stdout = nothing
     empty!(cb.error_lines)
 
-    # Prepare to catch any stdout
-    if capture_stdout
-        pipe = Pipe()
-        redirect_stdout(pipe) do
-            try
-                cb.output = _eval_code_expression(eval_module, expr)
-                cb.success = true
-            catch e
-                cb.error = e
-                cb.success = false
-            end
-        end
-        close(Base.pipe_writer(pipe))
-        cb.stdout = read(pipe, String)
-    else
-        # Ignore stdout, just eval
+    function evaluate()
         try
             cb.output = _eval_code_expression(eval_module, expr)
             cb.success = true
@@ -373,6 +358,26 @@ function eval!(cb::AbstractCodeBlock, expr::Expr;
             cb.error = e
             cb.success = false
         end
+    end
+
+    if capture_stdout
+        pipe = Pipe()
+        try
+            Base.link_pipe!(pipe)
+            # The producer can fill the pipe before evaluation returns.
+            reader = @async read(pipe, String)
+            try
+                redirect_stdout(evaluate, pipe)
+            finally
+                # Redirection is restored. Closing the writer signals EOF.
+                close(Base.pipe_writer(pipe))
+                cb.stdout = fetch(reader)
+            end
+        finally
+            close(pipe)
+        end
+    else
+        evaluate()
     end
     ## showerror if stdout capture failed
     if (isnothing(cb.stdout) || isempty(cb.stdout)) && !isnothing(cb.error)

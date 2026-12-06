@@ -243,6 +243,7 @@ function run!(aicall::AICallBlock;
     ## Locate the parent node in samples node, if it's the first call, we'll fall back to `aicall.samples` itself
     parent_node = find_node(aicall.samples, aicall.active_sample_id) |>
                   x -> isnothing(x) ? aicall.samples : x
+    initial_call = isempty(aicall.samples.children)
     ## Obtain the new API kwargs (if we need to tweak parameters)
     new_api_kwargs = merge((; temperature = aicall.config.temperature),
         get(aicall.kwargs, :api_kwargs, NamedTuple()),
@@ -293,6 +294,11 @@ function run!(aicall::AICallBlock;
             end
             aicall.success = true
         catch e
+            # Before any sample exists, the root is the only retry candidate.
+            # Retain the actual pending input instead of retrying an empty root.
+            if isempty(aicall.samples.children)
+                aicall.samples.data = copy(conversation)
+            end
             verbose > 0 && @info "Error detected and caught in AICall"
             aicall.success = false
             aicall.error = e
@@ -310,7 +316,8 @@ function run!(aicall::AICallBlock;
         aicall.kwargs = remove_used_kwargs(aicall.kwargs, aicall.conversation)
         ## If first sample (parent == root node), 
         ## make sure that root node sample has a conversation to retry from
-        if current_node.parent.id == aicall.samples.id && isempty(aicall.samples.data)
+        if current_node.parent.id == aicall.samples.id &&
+           (initial_call || isempty(aicall.samples.data))
             aicall.samples.data = copy(aicall.conversation)
             pop!(aicall.samples.data)  # remove the last AI message
         end
@@ -443,6 +450,7 @@ preview(result.call.conversation)
     round_counter::Int = 0
     feedback_func::Function
     kwargs::NamedTuple = NamedTuple()
+    initial_generation_completed::Bool
 
     function AICodeFixer(aicall::AICall, templates::Vector{<:PT.UserMessage},
             num_rounds::Int,
@@ -451,7 +459,8 @@ preview(result.call.conversation)
             kwargs::NamedTuple)
         @assert num_rounds>=0 "`num_rounds` must be non-negative (provided: $num_rounds))"
         @assert !isempty(templates) "Must provide a template / user message (provided: $(length(templates)))"
-        new(aicall, templates, num_rounds, round_counter, feedback_func, kwargs)
+        new(aicall, templates, num_rounds, round_counter, feedback_func, kwargs,
+            isvalid(aicall))
     end
 end
 function AICodeFixer(aicall::AICall, templates::Vector{<:PT.UserMessage};
@@ -474,8 +483,10 @@ function AICodeFixer(aicall::AICall,
     template_rendered = if template isa AITemplate
         PT.render(aicall.schema, template)
     else
-        @assert haskey(PT.TEMPLATE_STORE, template) "Template $(template) not found in TEMPLATE_STORE"
-        PT.render(aicall.schema, AITemplate(template))
+        Base.@lock PT.TEMPLATE_REGISTRY_LOCK begin
+            @assert haskey(PT.TEMPLATE_STORE, template) "Template $(template) not found in TEMPLATE_STORE"
+            PT.render(aicall.schema, AITemplate(template))
+        end
     end
     user_messages = filter(msg -> isa(msg, PT.UserMessage), template_rendered)
     @assert length(user_messages)>0 "Template $(template) must have at least 1 user message (provided: $(length(user_messages)))"
@@ -526,10 +537,13 @@ function run!(codefixer::AICodeFixer;
     num_rounds_ = !isnothing(num_rounds) ? (codefixer.round_counter + num_rounds) :
                   codefixer.num_rounds
 
-    # Call the aicall for the first time
-    if isnothing(call.success)
-        run!(call; verbose, run_kwargs...)
-        isvalid(call) || return codefixer
+    # A failed refinement should resume from its checkpoint without generating again.
+    if !codefixer.initial_generation_completed
+        if !isvalid(call)
+            run!(call; verbose, run_kwargs...)
+            isvalid(call) || return codefixer
+        end
+        codefixer.initial_generation_completed = true
     end
 
     # Early exit

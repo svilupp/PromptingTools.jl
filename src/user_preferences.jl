@@ -35,7 +35,7 @@ Check your preferences by calling `get_preferences(key::String)`.
     See `PROMPT_SCHEMA` for more information.
 - `MODEL_ALIASES`: A dictionary of model aliases (`alias => full_model_name`). Aliases are used to refer to models by their aliases instead of their full names to make it more convenient to use them.
     See `MODEL_ALIASES` for more information.
-- `MAX_HISTORY_LENGTH`: The maximum length of the conversation history. Defaults to 5. Set to `nothing` to disable history.
+- `MAX_HISTORY_LENGTH`: The number of recent conversations to retain (default 5). Setting `nothing` or zero clears the REPL history and disables retention.
     See `CONV_HISTORY` for more information.
 - `LOCAL_SERVER`: The URL of the local server to use for `ai*` calls. Defaults to `http://localhost:10897/v1`. This server is called when you call `model="local"`
     See `?LocalServerOpenAISchema` for more information and examples.
@@ -151,7 +151,12 @@ function set_preferences!(pairs::Pair{String, <:Any}...)
     end
     @set_preferences!(persisted...)
     for (key, value) in prepared
-        if key != "MODEL_ALIASES" && key != "PROMPT_SCHEMA"
+        if key == "MAX_HISTORY_LENGTH"
+            lock(CONV_HISTORY_LOCK) do
+                setproperty!(@__MODULE__, :MAX_HISTORY_LENGTH, value)
+                resize_conversation!(CONV_HISTORY, something(value, 0))
+            end
+        elseif key != "MODEL_ALIASES" && key != "PROMPT_SCHEMA"
             setproperty!(@__MODULE__, Symbol(key), value)
         end
     end
@@ -298,7 +303,7 @@ load_api_keys!()
 
 Tracks the most recent conversations through the `ai_str macros`.
 
-Preference available: MAX_HISTORY_LENGTH, which sets how many last messages should be remembered.
+Preference available: MAX_HISTORY_LENGTH, which sets how many recent conversations to retain. Both `nothing` and zero disable retention.
 
 See also: `push_conversation!`, `resize_conversation!`
 

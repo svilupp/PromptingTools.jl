@@ -2,7 +2,7 @@
 function _new_history_conversation(prompt, model)
     conv = aigenerate(prompt; model, return_all = true)
     lock(CONV_HISTORY_LOCK) do
-        push_conversation!(CONV_HISTORY, conv, MAX_HISTORY_LENGTH)
+        push_conversation!(CONV_HISTORY, conv, something(MAX_HISTORY_LENGTH, 0))
     end
     return last(conv)
 end
@@ -12,17 +12,50 @@ function _log_history_message(msg)
     return msg
 end
 
+function _history_identity_keys!(keys, value, seen = IdDict())
+    structured = value isa Union{AbstractMessage, AbstractDict, AbstractArray,
+        Ref, Tuple, NamedTuple}
+    !structured && return keys
+    haskey(seen, value) && return keys
+    seen[value] = nothing
+    if value isa AbstractDict
+        for (key, item) in value
+            push!(keys, key)
+            _history_identity_keys!(keys, key, seen)
+            _history_identity_keys!(keys, item, seen)
+        end
+    elseif value isa AbstractArray
+        for item in value
+            _history_identity_keys!(keys, item, seen)
+        end
+    elseif value isa Ref
+        isassigned(value) && _history_identity_keys!(keys, value[], seen)
+    else
+        for field in fieldnames(typeof(value))
+            isdefined(value, field) &&
+                _history_identity_keys!(keys, getfield(value, field), seen)
+        end
+    end
+    return keys
+end
+
 function _history_snapshot()
     lock(CONV_HISTORY_LOCK) do
         @assert !isempty(CONV_HISTORY) "No conversation history found. Please use `ai\"\"` instead."
         base = last(CONV_HISTORY)
-        return base, deepcopy(base)
+        keys = _history_identity_keys!(Any[], base)
+        # Copy both in one graph so every original identity key maps to the
+        # exact key used in the copied dictionary, including cycles and aliases.
+        snapshot, copied_keys = deepcopy((base, keys))
+        key_copies = IdDict(key => copied for (key, copied) in zip(keys, copied_keys))
+        return base, snapshot, key_copies
     end
 end
 
 # Message == intentionally ignores run IDs; snapshot comparison must preserve them.
 # Compare mutable containers by value so an unchanged deep copy remains equivalent.
-function _history_snapshot_equal(a, b, seen = IdDict{Any, IdDict{Any, Nothing}}())
+function _history_snapshot_equal(a, b, seen = IdDict{Any, IdDict{Any, Nothing}}(),
+        key_copies = IdDict())
     a === b && return true
     typeof(a) === typeof(b) || return false
     structured = !isprimitivetype(typeof(a)) &&
@@ -38,28 +71,36 @@ function _history_snapshot_equal(a, b, seen = IdDict{Any, IdDict{Any, Nothing}}(
     end
     if a isa AbstractDict
         return length(a) == length(b) &&
-               all(haskey(b, key) && _history_snapshot_equal(value, b[key], seen)
-        for (key, value) in a)
+               all(a) do (key, value)
+            copied_key = get(key_copies, key, key)
+            haskey(b, copied_key) &&
+            _history_snapshot_equal(key, copied_key, seen, key_copies) &&
+            _history_snapshot_equal(value, b[copied_key], seen, key_copies)
+        end
     elseif a isa AbstractArray
         return axes(a) == axes(b) &&
-               all(_history_snapshot_equal(x, y, seen) for (x, y) in zip(a, b))
+               all(_history_snapshot_equal(x, y, seen, key_copies) for (x, y) in zip(a, b))
     elseif a isa Ref
         return isassigned(a) == isassigned(b) &&
-               (!isassigned(a) || _history_snapshot_equal(a[], b[], seen))
+               (!isassigned(a) || _history_snapshot_equal(a[], b[], seen, key_copies))
     elseif structured
         return all(isdefined(a, field) == isdefined(b, field) &&
                        (!isdefined(a, field) ||
-                        _history_snapshot_equal(getfield(a, field), getfield(b, field), seen))
+                        _history_snapshot_equal(getfield(a, field), getfield(b, field),
+                           seen, key_copies))
         for field in fieldnames(typeof(a)))
     end
     return isequal(a, b)
 end
 
-function _continue_history_conversation(base, snapshot, prompt, model)
+function _continue_history_conversation(
+        base, snapshot, prompt, model, key_copies = IdDict())
     conv = aigenerate(vcat(snapshot, [UserMessage(prompt)]); model, return_all = true)
     lock(CONV_HISTORY_LOCK) do
         slot = findfirst(existing -> existing === base, CONV_HISTORY)
-        if isnothing(slot) || !_history_snapshot_equal(CONV_HISTORY[slot], snapshot)
+        if isnothing(slot) ||
+           !_history_snapshot_equal(CONV_HISTORY[slot], snapshot,
+            IdDict{Any, IdDict{Any, Nothing}}(), key_copies)
             throw(ArgumentError("Conversation changed or was evicted while this reply was pending; history was not updated."))
         end
         CONV_HISTORY[slot] = conv
@@ -147,8 +188,9 @@ macro ai!_str(user_prompt, flags...)
     model = isempty(flags) ? :MODEL_CHAT : esc(only(flags))
     prompt = Meta.parse("\"$(escape_string(user_prompt))\"")
     quote
-        let (base, snapshot) = _history_snapshot()
-            _continue_history_conversation(base, snapshot, $(esc(prompt)), $model)
+        let (base, snapshot, key_copies) = _history_snapshot()
+            _continue_history_conversation(
+                base, snapshot, $(esc(prompt)), $model, key_copies)
         end
     end
 end
@@ -186,9 +228,11 @@ macro aai!_str(user_prompt, flags...)
     model = isempty(flags) ? :MODEL_CHAT : esc(only(flags))
     prompt = Meta.parse("\"$(escape_string(user_prompt))\"")
     quote
-        let (base, snapshot) = _history_snapshot()
+        let (base, snapshot, key_copies) = _history_snapshot()
             Threads.@spawn begin
-                msg = _continue_history_conversation(base, snapshot, $(esc(prompt)), $model)
+                msg = _continue_history_conversation(
+                    base, snapshot, $(esc(prompt)), $model,
+                    key_copies)
                 _log_history_message(msg)
             end
         end

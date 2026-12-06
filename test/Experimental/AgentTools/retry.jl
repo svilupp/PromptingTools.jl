@@ -259,3 +259,5 @@ end
     @test passed
     @test isempty(seen)
 end
+
+include("regressions/initial_retry_prompt.jl")
