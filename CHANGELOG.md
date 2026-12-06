@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Expensive retry feedback now observes the sample receiving the feedback.
 - Resume a failed code fixer initial generation before requesting refinement feedback.
 - Code fixers now checkpoint completed rounds and resume failed rounds without duplicate prompts.
+- Drain captured stdout during code evaluation so large finite output can complete without filling the pipe.
 - Code evaluation now clears stale diagnostics before validation and parsing failures.
 - Truncate code-fixer feedback on character boundaries, including captured Unicode output.
 - Google rendering now merges complete runs of consecutive user messages.
