@@ -214,7 +214,8 @@ end
     # Test different input combinations and different prompts
     schema2 = TestEchoGoogleSchema(; text = "World!", response_status = 200)
     msg = aigenerate(schema2, UserMessage("Hello {{name}}"),
-        model = "geminixx", http_kwargs = (; verbose = 3), api_kwargs = (; temperature = 0),
+        model = "geminixx", http_kwargs = (; verbose = 3),
+        api_kwargs = (; temperature = 0.2, max_output_tokens = 12),
         name = "World")
     # Test fields individually instead of full message equality
     @test msg.content == "World!"
@@ -226,6 +227,17 @@ end
     @test schema2.inputs == Dict{Symbol, Any}[Dict(:role => "user",
         :parts => [Dict("text" => "Hello World")])]
     @test schema2.model_id == "geminixx"
+    @test schema2.config_kwargs[:temperature] == 0.2
+    @test schema2.config_kwargs[:max_output_tokens] == 12
+    @test schema2.config_kwargs[:http_options] == (; verbose = 3)
+    @test schema2.config_kwargs[:system_instruction] == "Act as a helpful AI assistant"
+    if isdefined(Main, :GoogleGenAI)
+        config = GoogleGenAI.GenerateContentConfig(; schema2.config_kwargs...)
+        @test config.temperature == 0.2
+        @test config.max_output_tokens == 12
+    end
+    @test !haskey(schema1.config_kwargs, :temperature)
+    @test !haskey(schema1.config_kwargs, :max_output_tokens)
 end
 
 @testset "process_google_config" begin
