@@ -78,7 +78,7 @@ aicall = AICall(aigenerate)
 # With arguments and kwargs like ai* functions
 # from `aigenerate(schema, conversation; model="abc", api_kwargs=(; temperature=0.1))`
 # to
-aicall = AICall(aigenerate, schema, conversation; model="abc", api_kwargs=(; temperature=0.1)
+aicall = AICall(aigenerate, schema, conversation; model="abc", api_kwargs=(; temperature=0.1))
 
 # Or with a template
 aicall = AIGenerate(:JuliaExpertAsk; ask="xyz", model="abc", api_kwargs=(; temperature=0.1))
@@ -87,7 +87,7 @@ aicall = AIGenerate(:JuliaExpertAsk; ask="xyz", model="abc", api_kwargs=(; tempe
 Trigger the AICall with `run!` (it returns the update `AICall` struct back):
 ```julia
 aicall |> run!
-````
+```
 
 You can also use `AICall` as a functor to trigger the AI call with a `UserMessage` or simply the text to send:
 ```julia
@@ -243,7 +243,6 @@ function run!(aicall::AICallBlock;
     ## Locate the parent node in samples node, if it's the first call, we'll fall back to `aicall.samples` itself
     parent_node = find_node(aicall.samples, aicall.active_sample_id) |>
                   x -> isnothing(x) ? aicall.samples : x
-    initial_call = isempty(aicall.samples.children)
     ## Obtain the new API kwargs (if we need to tweak parameters)
     new_api_kwargs = merge((; temperature = aicall.config.temperature),
         get(aicall.kwargs, :api_kwargs, NamedTuple()),
@@ -273,6 +272,10 @@ function run!(aicall::AICallBlock;
         end
         ## Call the API with try-catch (eg, catch API errors, bad user inputs, etc.)
         try
+            # Snapshot the input before custom providers can append to it.
+            supplied_history = get(kwargs, :conversation, get(aicall.kwargs, :conversation, nothing))
+            input_history = supplied_history isa AbstractVector{<:PT.AbstractMessage} ?
+                            vcat(supplied_history, conversation) : copy(conversation)
             ## Note: always return all conversation (including prompt)
             result = if isnothing(schema)
                 aicall.func(conversation; aicall.kwargs..., kwargs...,
@@ -283,14 +286,22 @@ function run!(aicall::AICallBlock;
             end
             # unpack multiple samples (if present; if not, it will be a single sample in a vector)
             isempty(result) && throw(ArgumentError("AI call returned no samples"))
-            conv_list = split_multi_samples(result)
+            conv_list = split_multi_samples(result, input_history)
             isempty(conv_list) && throw(ArgumentError("AI call returned no samples"))
             for conv in Iterators.take(conv_list, remaining)
                 ## save the sample into our sample tree
+                checkpoint_root = parent_node === aicall.samples &&
+                                  (isempty(aicall.samples.children) ||
+                                   isempty(aicall.samples.data))
                 node = expand!(parent_node, conv; success = true)
                 aicall.active_sample_id = node.id
+                aicall.conversation = node.data
                 aicall.config.calls += 1
                 samples_collected += 1
+                if checkpoint_root
+                    aicall.samples.data = copy(conv)
+                    pop!(aicall.samples.data)
+                end
             end
             aicall.success = true
         catch e
@@ -314,13 +325,6 @@ function run!(aicall::AICallBlock;
         aicall.conversation = current_node.data
         # Remove used kwargs (for placeholders)
         aicall.kwargs = remove_used_kwargs(aicall.kwargs, aicall.conversation)
-        ## If first sample (parent == root node), 
-        ## make sure that root node sample has a conversation to retry from
-        if current_node.parent.id == aicall.samples.id &&
-           (initial_call || isempty(aicall.samples.data))
-            aicall.samples.data = copy(aicall.conversation)
-            pop!(aicall.samples.data)  # remove the last AI message
-        end
     end
     return aicall
 end

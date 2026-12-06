@@ -528,4 +528,4 @@ For raw provider token counters, use `msg.extras[:full_response]["usage"]`.
 | Endpoint | `/v1/chat/completions` | `/v1/responses` |
 | Schema | `OpenAISchema()` | `OpenAIResponseSchema()` |
 
-For more details on when to use each API, see the [FAQ section on Responses API](frequently_asked_questions.md#Why-use-the-Responses-API-instead-of-Chat-Completions).
+For more details on when to use each API, see the [FAQ section on Responses API](@ref "Why use the Responses API instead of Chat Completions?").

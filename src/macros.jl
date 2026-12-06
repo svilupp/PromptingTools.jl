@@ -212,6 +212,7 @@ m = aai"Say Hi!"gpt4;
 # ...with some delay...
 # [ Info: Tokens: 29 @ Cost: \$0.0011 in 2.7 seconds
 # [ Info: AIMessage> Hello! How can I assist you today?
+```
 """
 macro aai_str(user_prompt, flags...)
     model = isempty(flags) ? :MODEL_CHAT : esc(only(flags))

@@ -1,7 +1,7 @@
 # Reference for APITools
 
 ```@index
-Modules = [PromptingTools.Experimental.APITools]
+Pages = ["reference_apitools.md"]
 ```
 
 ```@autodocs

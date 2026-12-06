@@ -9,13 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
-- Update the Google tutorial and native API reference for explicit schema selection, system instructions, and provider token counts.
+- Split traced agent response batches into independently selectable samples within the admitted generation budget, preserving past replies when run IDs repeat.
 - Include native Google thinking tokens once in output cost estimates while keeping visible output and provider total counts distinct.
 - Use patched Vite 6.4.5 for the docs through a scoped VitePress override.
+- Restore generated reference anchors and internal links between documentation pages.
 - Correct rendering tests to assert supplied prompt substitutions while preserving missing placeholders, assistant replies, and replayed history.
 - Keep documented concrete struct descriptions in generated schemas and tools when the struct has a custom abstract supertype.
 - Verify the documented maximum distance for empty inputs to longest-common-subsequence matching.
 - Keep wrapped message text within the requested character width, including Unicode words, existing line breaks and one-column output.
+- Preserve existing transcript extended attributes on macOS and user attributes on Linux.
 - Removed unused Vitest from documentation dependencies, eliminating GHSA-5xrq-8626-4rwp from the docs dependency graph.
 - Stage transcript, template, and JSONL file writes before atomic publication so failed writes preserve existing files and leave no incomplete automatic logs.
 - Preserve filesystem path traversal when saving transcripts through linked directories.
@@ -37,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Preserve explicit API temperatures in lazy agent calls, including zero and per-run overrides.
 - AgentTools sample IDs are now unique within a tree, including random collisions.
 - Exhausted agent invocations now report failure before appending a new user prompt.
+- Keep admitted agent samples and the active conversation aligned after partial provider failures and continuation.
 - AgentTools evaluation restores the active conversation even when callbacks throw.
 - Expensive retry feedback now observes the sample receiving the feedback.
 - Resume a failed code fixer initial generation before requesting refinement feedback.
@@ -45,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Code evaluation now clears stale diagnostics before validation and parsing failures.
 - Truncate code-fixer feedback on character boundaries, including captured Unicode output.
 - Google rendering now merges complete runs of consecutive user messages.
+- Update the Google tutorial and native API reference for explicit schema selection, system instructions, and provider token counts.
 - Google generation now forwards explicit generation settings to GenerateContentConfig.
 - Keep the Google missing-key test local when a developer has configured credentials.
 - Save each automatically named conversation to a unique, exclusively created file.
@@ -58,8 +62,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keep pending macro replies attached to their original conversation and reject stale, mutated, or evicted turns.
 - Preserve identity-keyed tracing metadata in pending history snapshots while still rejecting key and value edits.
 - Responses generation and extraction dry runs now render previews without constructing an HTTP request.
+- Preserve the selected return shape when a tracing wrapper renders a dry run.
 - Responses requests now preserve role-ordered local user and assistant history instead of sending only the last user turn.
 - Send only the new suffix after a matching local response ID during Responses server continuation, preserving disjoint local context and the full returned transcript.
+- Keep legacy and traced assistant replies without response metadata during Responses continuation.
 - Responses generation, extraction, and streaming now honor caller-supplied HTTP retry and timeout options.
 - Named templates now expand to messages before Responses generation and extraction render the request.
 - Responses streaming now preserves incomplete and failed terminal status, usage, and metadata while retaining streamed text.

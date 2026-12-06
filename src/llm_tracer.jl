@@ -192,6 +192,12 @@ function finalize_tracer(
     return is_vector ? conv : first(conv)
 end
 
+function _tracer_output(output, return_all, dry_run)
+    return_all && return output
+    dry_run && return nothing
+    return last(output)
+end
+
 """
     aigenerate(tracer_schema::AbstractTracerSchema, prompt::ALLOWED_PROMPT_TYPE;
         tracer_kwargs = NamedTuple(), model = "", return_all::Bool = false, kwargs...)
@@ -228,7 +234,7 @@ function aigenerate(tracer_schema::AbstractTracerSchema, prompt::ALLOWED_PROMPT_
         tracer_schema.schema, prompt; return_all = true, merged_kwargs...)
     output = finalize_tracer(
         tracer_schema, tracer, msg_or_conv; model, tracer_kwargs, kwargs...)
-    return return_all ? output : last(output)
+    return _tracer_output(output, return_all, get(kwargs, :dry_run, false))
 end
 
 """
@@ -294,7 +300,7 @@ function aiextract(tracer_schema::AbstractTracerSchema, prompt::ALLOWED_PROMPT_T
         tracer_schema.schema, prompt; return_all = true, merged_kwargs...)
     output = finalize_tracer(
         tracer_schema, tracer, extract_or_conv; model, tracer_kwargs, kwargs...)
-    return return_all ? output : last(output)
+    return _tracer_output(output, return_all, get(kwargs, :dry_run, false))
 end
 
 """
@@ -317,7 +323,7 @@ function aitools(tracer_schema::AbstractTracerSchema, prompt::ALLOWED_PROMPT_TYP
         tracer_schema.schema, prompt; return_all = true, merged_kwargs...)
     output = finalize_tracer(
         tracer_schema, tracer, extract_or_conv; model, tracer_kwargs, kwargs...)
-    return return_all ? output : last(output)
+    return _tracer_output(output, return_all, get(kwargs, :dry_run, false))
 end
 
 """
@@ -340,7 +346,7 @@ function aiscan(tracer_schema::AbstractTracerSchema, prompt::ALLOWED_PROMPT_TYPE
         tracer_schema.schema, prompt; return_all = true, merged_kwargs...)
     output = finalize_tracer(
         tracer_schema, tracer, scan_or_conv; model, tracer_kwargs, kwargs...)
-    return return_all ? output : last(output)
+    return _tracer_output(output, return_all, get(kwargs, :dry_run, false))
 end
 
 """
@@ -363,5 +369,5 @@ function aiimage(tracer_schema::AbstractTracerSchema, prompt::ALLOWED_PROMPT_TYP
         tracer_schema.schema, prompt; return_all = true, merged_kwargs...)
     output = finalize_tracer(
         tracer_schema, tracer, image_or_conv; model, tracer_kwargs, kwargs...)
-    return return_all ? output : last(output)
+    return _tracer_output(output, return_all, get(kwargs, :dry_run, false))
 end
