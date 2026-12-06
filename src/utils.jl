@@ -209,8 +209,10 @@ const split_by_length = recursive_splitter
         text_width::Int = 20;
         newline::Union{AbstractString, AbstractChar} = '\n')
 
-Breaks a string into lines of a given `text_width`.
-Optionally, you can specify the `newline` character or string to use.
+Breaks a string into lines of at most `text_width` characters. The width must be
+positive. Existing line breaks are preserved. The `newline` character or
+string separates newly wrapped lines. Long words are hyphenated when the width
+leaves room for a hyphen.
 
 # Example:
 
@@ -221,32 +223,37 @@ wrap_string("Certainly, here's a function in Julia that will wrap a string accor
 function wrap_string(str::AbstractString,
         text_width::Int = 20;
         newline::Union{AbstractString, AbstractChar} = '\n')
-    ## split only on spaces to make sure it doesn't remove newlines already in the text!
-    words = split(str, " ")
+    text_width > 0 || throw(ArgumentError("text_width must be positive"))
     output = IOBuffer()
-    current_line_length = 0
-
-    for word in words
-        word_length = length(word)
-        if current_line_length + word_length > text_width
-            if current_line_length > 0
+    body_width = max(1, text_width - 1)
+    for (line_number, line) in enumerate(eachsplit(str, '\n'; keepempty = true))
+        line_number > 1 && write(output, '\n')
+        carriage_return = endswith(line, '\r')
+        carriage_return && (line = chop(line; tail = 1))
+        columns = 0
+        for (word_number, word) in enumerate(eachsplit(line, ' '; keepempty = true))
+            remaining = length(word)
+            if word_number > 1
+                if columns + 1 + remaining <= text_width
+                    write(output, ' ')
+                    columns += 1
+                elseif columns > 0
+                    write(output, newline)
+                    columns = 0
+                end
+            end
+            while remaining > text_width
+                after = nextind(word, firstindex(word), body_width)
+                write(output, SubString(word, firstindex(word), prevind(word, after)))
+                text_width > 1 && write(output, '-')
                 write(output, newline)
-                current_line_length = 0
+                word = SubString(word, after)
+                remaining -= body_width
             end
-            while word_length > text_width
-                chop_idx = prevind(word, text_width, 1)
-                write(output, word[1:(chop_idx)], "-$newline")
-                start_idx = nextind(word, chop_idx, 1)
-                word = word[start_idx:end]
-                word_length -= text_width - 1
-            end
+            write(output, word)
+            columns += remaining
         end
-        if current_line_length > 0
-            write(output, ' ')
-            current_line_length += 1
-        end
-        write(output, word)
-        current_line_length += word_length
+        carriage_return && write(output, '\r')
     end
 
     return String(take!(output))
