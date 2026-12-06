@@ -167,7 +167,7 @@ function render(schema::AbstractOpenAIResponseSchema,
     # Unrelated local history and all items after that reply remain new input.
     server_prefix = isnothing(previous_response_id) ? nothing :
                     findlast(
-        msg -> isaimessage(msg) &&
+        msg -> isaimessage(msg) && !isnothing(msg.extras) &&
                get(msg.extras, :response_id, nothing) == previous_response_id, processed)
 
     for (index, msg) in enumerate(processed)

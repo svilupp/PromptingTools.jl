@@ -180,7 +180,7 @@ save_prompt("output.txt", prompt)
 
 ## Combining with Logfire.jl
 
-TextPrompts.jl works seamlessly with [Logfire.jl observability](observability_logfire.md):
+TextPrompts.jl works seamlessly with [Logfire.jl observability](@ref "Observability with Logfire.jl"):
 
 ```julia
 using TextPrompts, PromptingTools, Logfire
@@ -212,4 +212,4 @@ See the full example at [`examples/working_with_textprompts.jl`](https://github.
 
 - [TextPrompts.jl GitHub](https://github.com/svilupp/textprompts/tree/main/packages/TextPrompts.jl)
 - [Discourse Announcement](https://discourse.julialang.org/t/announcing-logfire-jl-textprompts-jl-observability-and-prompt-management-for-julia-genai/134268)
-- [Logfire.jl Observability](observability_logfire.md)
+- [Logfire.jl Observability](@ref "Observability with Logfire.jl")

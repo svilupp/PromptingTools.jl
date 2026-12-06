@@ -396,7 +396,8 @@ cond, node = AT.evaluate_condition!(
 cond == false # fail
 sample == node # same node (no other choice)
 node.wins == 0
-node.feedback == "\nFeedback X"
+node.feedback == "\\nFeedback X"
+```
 """
 function evaluate_condition!(f_cond::Function, aicall::AICallBlock,
         feedback::Union{AbstractString, Function} = "";
@@ -491,8 +492,9 @@ sample = SampleNode(; data = nothing, feedback = "Feedback X")
 conversation = [PT.UserMessage("I say hi!"), PT.AIMessage(; content = "I say hi!")]
 conversation = AT.add_feedback!(conversation, sample)
 conversation[end].content == "### Feedback from Evaluator\\nFeedback X\\n"
+```
 
-Inplace feedback:
+In-place feedback:
 ```julia
 conversation = [PT.UserMessage("I say hi!"), PT.AIMessage(; content = "I say hi!")]
 conversation = AT.add_feedback!(conversation, sample; feedback_inplace = true)
