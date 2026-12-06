@@ -597,7 +597,8 @@ function call_cost(usage::TokenUsage)
     isempty(usage.model_id) && return 0.0
     # Calculate with cache support
     call_cost_with_cache(
-        _usage_cost_input_tokens(usage), usage.output_tokens,
+        _usage_cost_input_tokens(usage),
+        get(usage.extras, :billable_output_tokens, usage.output_tokens),
         usage.cache_read_tokens, usage.cache_write_tokens,
         usage.model_id
     )

@@ -124,6 +124,7 @@ Token counts may be character estimates for some models.
 function extract_usage(::AbstractGoogleSchema, resp; model_id::String = "", elapsed::Float64 = 0.0)
     input_tokens = 0
     output_tokens = 0
+    reasoning_tokens = 0
     cache_read_tokens = 0
     extras = Dict{Symbol, Any}()
 
@@ -133,21 +134,25 @@ function extract_usage(::AbstractGoogleSchema, resp; model_id::String = "", elap
         # Google uses camelCase
         input_tokens = something(get(usage_meta, :promptTokenCount, nothing), 0)
         output_tokens = something(get(usage_meta, :candidatesTokenCount, nothing), 0)
+        reasoning_tokens = something(get(usage_meta, :thoughtsTokenCount, nothing), 0)
         cache_read_tokens = something(get(usage_meta, :cachedContentTokenCount, nothing), 0)
         provider_total = get(usage_meta, :totalTokenCount, nothing)
         extras[:total_tokens] = isnothing(provider_total) ?
                                 input_tokens + output_tokens +
-                                something(get(usage_meta, :thoughtsTokenCount, nothing), 0) +
+                                reasoning_tokens +
                                 something(get(usage_meta, :toolUsePromptTokenCount, nothing), 0) :
                                 provider_total
+        # Candidate tokens are visible output; Google prices thoughts as output too.
+        extras[:billable_output_tokens] = output_tokens + reasoning_tokens
     end
 
     # Calculate cost (many Google models are free, so this may be 0)
-    cost = call_cost_with_cache(input_tokens, output_tokens, cache_read_tokens, 0, model_id)
+    cost = call_cost_with_cache(input_tokens, output_tokens + reasoning_tokens,
+        cache_read_tokens, 0, model_id)
 
     TokenUsage(;
         input_tokens, output_tokens,
-        cache_read_tokens,
+        cache_read_tokens, reasoning_tokens,
         model_id, cost, elapsed,
         extras
     )
