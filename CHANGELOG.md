@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Preserve distinct generation samples, including traced messages, when merging overlapping conversation memory.
 - Keep model registry deletion, alias membership, enumeration, and lookup consistent.
 - AgentTools now caps requested and admitted samples to the remaining generation budget.
+- Preserve explicit API temperatures in lazy agent calls, including zero and per-run overrides.
 - AgentTools sample IDs are now unique within a tree, including random collisions.
 - Exhausted agent invocations now report failure before appending a new user prompt.
 - AgentTools evaluation restores the active conversation even when callbacks throw.
