@@ -121,8 +121,13 @@ function total_tokens(u::TokenUsage)
         end
     end
     # Anthropic reports ordinary inputs separately from cache reads and writes.
-    if (isnothing(raw) && startswith(u.model_id, "claude-")) || (!isnothing(raw) &&
-        (haskey(raw, :cache_read_input_tokens) || haskey(raw, :cache_creation_input_tokens)))
+    spec = get(MODEL_REGISTRY, u.model_id, nothing)
+    disjoint = isnothing(spec) || isnothing(spec.schema) ?
+               startswith(get(MODEL_ALIASES, u.model_id, u.model_id), "claude-") :
+               spec.schema isa AbstractAnthropicSchema
+    if (isnothing(raw) && disjoint) || (!isnothing(raw) &&
+        (haskey(raw, :cache_read_input_tokens) ||
+         haskey(raw, :cache_creation_input_tokens)))
         return u.input_tokens + u.cache_read_tokens + u.cache_write_tokens + u.output_tokens
     end
     u.input_tokens + u.output_tokens

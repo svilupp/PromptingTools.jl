@@ -52,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Honor per-request retry options supplied through HTTP and provider calls.
 - Handle mixed-case rate-limit headers, HTTP dates, and malformed retry hints.
 - Use provider token totals without recounting cached inputs or reasoning, including mixed-provider usage sums.
+- Resolve registered provider semantics for raw-absent usage totals so Claude aliases and canonical model names count the same distinct tokens.
 - Accept null usage and token detail objects in OpenAI-compatible responses.
 - Count ordinary Anthropic input and cache reads independently when estimating cost.
 - Sum billable conversation turns with missing run IDs and ignore annotations and metadata.
