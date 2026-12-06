@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- Reconstruct each Responses stream from its own chunks while preserving reusable callbacks' accumulated history and output delivery.
 - Use patched Vite 6.4.5 for the docs through a scoped VitePress override.
 - Correct rendering tests to assert supplied prompt substitutions while preserving missing placeholders, assistant replies, and replayed history.
 - Keep documented concrete struct descriptions in generated schemas and tools when the struct has a custom abstract supertype.
@@ -17,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removed unused Vitest from documentation dependencies, eliminating GHSA-5xrq-8626-4rwp from the docs dependency graph.
 - Stage transcript, template, and JSONL file writes before atomic publication so failed writes preserve existing files and leave no incomplete automatic logs.
 - Support Julia 1.15 development builds and verify them in CI.
+- Correct the installation, import, API-key setup, and default-model examples in the getting-started documentation.
 - OpenAI-compatible embedding and image operations now reject unsupported provider schemas before sending input or credentials to OpenAI.
 - Align the provider capability guide with supported image generation and tool-calling schemas.
 - Classification now returns an undecodable value for out-of-range indices and labels outside the offered choices.
@@ -27,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Preserve distinct generation samples, including traced messages, when merging overlapping conversation memory.
 - Keep model registry deletion, alias membership, enumeration, and lookup consistent.
 - AgentTools now caps requested and admitted samples to the remaining generation budget.
+- Preserve explicit API temperatures in lazy agent calls, including zero and per-run overrides.
 - AgentTools sample IDs are now unique within a tree, including random collisions.
 - Exhausted agent invocations now report failure before appending a new user prompt.
 - AgentTools evaluation restores the active conversation even when callbacks throw.
@@ -46,12 +49,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Responses generation, extraction, and streaming now honor caller-supplied HTTP retry and timeout options.
 - Named templates now expand to messages before Responses generation and extraction render the request.
 - Responses streaming now preserves incomplete and failed terminal status, usage, and metadata while retaining streamed text.
-- Reconstruct each Responses stream from its own chunks while preserving reusable callbacks' accumulated history and output delivery.
+- Correct Responses examples and return documentation to read standardized token usage from the message usage field.
 - Responses generation and extraction now use the effective package OpenAI credential, while preserving explicit-key precedence.
 - Recheck a shared HTTP cooldown before every attempt when another request extends the pause.
 - Honor per-request retry options supplied through HTTP and provider calls.
 - Handle mixed-case rate-limit headers, HTTP dates, and malformed retry hints.
 - Use provider token totals without recounting cached inputs or reasoning, including mixed-provider usage sums.
+- Resolve registered provider semantics for raw-absent usage totals so Claude aliases and canonical model names count the same distinct tokens.
 - Accept null usage and token detail objects in OpenAI-compatible responses.
 - Count ordinary Anthropic input and cache reads independently when estimating cost.
 - Sum billable conversation turns with missing run IDs and ignore annotations and metadata.

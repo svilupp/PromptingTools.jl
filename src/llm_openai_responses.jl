@@ -368,8 +368,10 @@ Returns an AIMessage with the response content and additional information in the
   - `response_id`: The response ID for continuing conversations
   - `reasoning`: Full reasoning object from API
   - `reasoning_content`: Extracted reasoning summary text (Vector{String})
-  - `usage`: Token usage information
   - `full_response`: The complete API response
+
+The message's `usage` field contains standardized `TokenUsage`. Raw provider token counters
+are available through `response.extras[:full_response]["usage"]`.
 
 # Notes
 - Reasoning content is only available for models that support reasoning (e.g., o1, o3, o4-mini, gpt-5)
