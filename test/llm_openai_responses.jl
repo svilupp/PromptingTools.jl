@@ -5,6 +5,8 @@ using PromptingTools: aigenerate, aiextract, create_response, call_cost
 using PromptingTools: tool_call_signature, parse_tool
 using PromptingTools: issystemmessage, isusermessage, isaimessage
 
+include("regressions/responses_conversation_input.jl")
+
 @testset "render-OpenAIResponses" begin
     schema = OpenAIResponseSchema()
 
