@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Code evaluation now clears stale diagnostics before validation and parsing failures.
 - Google rendering now merges complete runs of consecutive user messages.
 - Google generation now forwards explicit generation settings to GenerateContentConfig.
+- Keep the Google missing-key test local when a developer has configured credentials.
 - Save each automatically named conversation to a unique, exclusively created file.
 - Restore numeric content and tracing identifiers when loading a saved traced embedding.
 - Replace template metadata with the matching payload when loading an override.
