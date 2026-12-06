@@ -36,6 +36,12 @@ function StructTypes.subtypes(::Type{AbstractChatMessage})
         annotationmessage = AnnotationMessage)
 end
 
+StructTypes.StructType(::Type{AbstractDataMessage}) = StructTypes.AbstractType()
+StructTypes.subtypekey(::Type{AbstractDataMessage}) = :_type
+function StructTypes.subtypes(::Type{AbstractDataMessage})
+    (datamessage = DataMessage, toolmessage = ToolMessage, aitoolrequest = AIToolRequest)
+end
+
 StructTypes.StructType(::Type{AbstractAnnotationMessage}) = StructTypes.AbstractType()
 StructTypes.subtypekey(::Type{AbstractAnnotationMessage}) = :_type
 function StructTypes.subtypes(::Type{AbstractAnnotationMessage})

@@ -240,6 +240,8 @@ end
     @test_throws AssertionError call_cost(msg, "")
 end
 
+include("regressions/conversation_usage_cost.jl")
+
 @testset "call_cost_alternative" begin
     @test call_cost_alternative(
         1, "dall-e-3"; image_quality = "standard", image_size = "1024x1024") ≈ 0.04

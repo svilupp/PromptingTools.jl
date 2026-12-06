@@ -75,6 +75,31 @@ end
         {"from":"tool","value":"x"}]}""")
 end
 
+@testset "Saved traced embeddings can be loaded" begin
+    mktempdir() do dir
+        echo_schema = PT.TestEchoOpenAISchema(;
+            response = Dict(:data => [
+            Dict(:embedding => [0.2, 0.5])]))
+        msg = aiembed(PT.TracerSchema(echo_schema), "document"; verbose = false)
+        path = joinpath(dir, "embedding.json")
+        save_conversation(path, AbstractMessage[msg])
+        restored = only(load_conversation(path))
+        @test PT.istracermessage(restored)
+        @test PT.unwrap(restored) isa DataMessage
+        @test PT.unwrap(restored).content == [0.2, 0.5]
+        for message in (
+            ToolMessage(; content = "result", tool_call_id = "sample", raw = "{}"),
+            AIToolRequest(; content = "call"))
+            save_conversation(path, AbstractMessage[PT.TracerMessage(message)])
+            loaded = PT.unwrap(only(load_conversation(path)))
+            @test typeof(loaded) == typeof(message)
+            @test loaded.content == message.content
+        end
+        @test restored.thread_id == msg.thread_id
+        @test restored.run_id == msg.run_id
+    end
+end
+
 @testset "Serialization - TracerMessage" begin
     conv = AbstractMessage[SystemMessage("System message 1"),
     UserMessage("User message"),

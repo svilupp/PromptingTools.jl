@@ -215,10 +215,12 @@ end
         @test PT.MODEL_CHAT == "valid-before"
         @test PT.MAX_HISTORY_LENGTH == 7
         @test PT.OPENAI_API_KEY == "fixture-key"
+        push!(PT.CONV_HISTORY, [PT.UserMessage("previously retained")])
         PT.set_preferences!("MODEL_CHAT" => "valid-after", "MODEL_EMBEDDING" => "embedding-after",
             "MAX_HISTORY_LENGTH" => nothing, "MODEL_ALIASES" => Dict("fixture" => "gpt-4o"),
             "PROMPT_SCHEMA" => "OpenAISchema")
         @test PT.MODEL_CHAT == "valid-after"
+        @test isempty(PT.CONV_HISTORY)
         @test isnothing(PT.MAX_HISTORY_LENGTH)
         """
         restart = raw"""
@@ -226,6 +228,13 @@ end
         @test PromptingTools.MODEL_CHAT == "valid-after"
         @test PromptingTools.MODEL_EMBEDDING == "embedding-after"
         @test isnothing(PromptingTools.MAX_HISTORY_LENGTH)
+        PT = PromptingTools
+        echo_schema = PT.TestEchoOpenAISchema(; response = Dict(:choices => [
+            Dict(:message => Dict(:content => "answer"))]))
+        PT.register_model!(; name = "historyofffixture", schema = echo_schema)
+        @test (ai"first"historyofffixture).content == "answer"
+        @test (ai"second"historyofffixture).content == "answer"
+        @test isempty(PT.CONV_HISTORY)
         @test PromptingTools.MODEL_ALIASES["fixture"] == "gpt-4o"
         @test PromptingTools.PROMPT_SCHEMA isa PromptingTools.OpenAISchema
         """
