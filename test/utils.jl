@@ -217,6 +217,13 @@ end
     # Multiple messages
     conv = [AIMessage(; content = "", tokens = (1000, 2000), cost = 1.0),
         UserMessage(; content = "")]
+    anon = AIMessage("no run"; cost = 0.5, run_id = nothing)
+    sampled = AIMessage("sample"; cost = 2.0, run_id = 7)
+    mixed = PT.AbstractMessage[PT.AnnotationMessage("note"; run_id = 7),
+        PT.MetadataMessage(; content = "metadata"), anon, anon,
+        PT.TracerMessage(; object = sampled), sampled, UserMessage("continue")]
+    @test call_cost(mixed) == 3.0
+
     @test call_cost(conv) == 1.0
 
     # No model provided

@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use provider token totals without recounting cached inputs or reasoning, including mixed-provider usage sums.
 - Accept null usage and token detail objects in OpenAI-compatible responses.
 - Count ordinary Anthropic input and cache reads independently when estimating cost.
+- Sum billable conversation turns with missing run IDs and ignore annotations and metadata.
 
 ### Updated
 - Queue documentation previews and releases so simultaneous deployments preserve each other.
