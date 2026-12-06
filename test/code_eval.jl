@@ -404,3 +404,25 @@ end
     code2 = AICode("print(\"Hello\")"; safe_eval = false)
     @test code1 != code2
 end
+
+@testset "eval! clears diagnostics on every attempt" begin
+    cb = AICode(; code = "x = 1\nerror(\"failed\")")
+    eval!(cb)
+    @test !isempty(cb.error_lines)
+    @test cb.success == false
+    for code in ("", "x = (", "using MissingPackageForEvaluationTest", "Pkg.add(\"Test\")")
+        cb.code = code
+        eval!(cb)
+        @test cb.success == false
+        @test cb.error isa Exception
+        @test isempty(cb.error_lines)
+        @test isnothing(cb.output)
+        @test isnothing(cb.stdout)
+    end
+    cb.code = "x = 2"
+    eval!(cb)
+    @test isvalid(cb)
+    @test isnothing(cb.error)
+    @test isempty(cb.error_lines)
+    @test cb.output.x == 2
+end
