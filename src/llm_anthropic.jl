@@ -147,15 +147,22 @@ function render(schema::AbstractAnthropicSchema,
                 Dict("role" => role4render(schema, msg),
                     "content" => [Dict{String, Any}("type" => "text", "text" => content)]))
         elseif isaitoolrequest(msg)
-            blocks = Dict{String, Any}[]
-            if !isnothing(msg.content) && !isempty(msg.content)
-                push!(blocks, Dict("type" => "text", "text" => msg.content))
-            end
-            for tool in msg.tool_calls
-                input = isnothing(tool.args) ? JSON3.read(tool.raw) : tool.args
-                push!(blocks,
-                    Dict("type" => "tool_use", "id" => tool.tool_call_id,
-                        "name" => tool.name, "input" => input))
+            preserved = isnothing(msg.extras) ? nothing :
+                        get(msg.extras, :anthropic_content_blocks, nothing)
+            blocks = if isnothing(preserved)
+                content = Dict{String, Any}[]
+                if !isnothing(msg.content) && !isempty(msg.content)
+                    push!(content, Dict("type" => "text", "text" => msg.content))
+                end
+                for tool in msg.tool_calls
+                    input = isnothing(tool.args) ? JSON3.read(tool.raw) : tool.args
+                    push!(content,
+                        Dict("type" => "tool_use", "id" => tool.tool_call_id,
+                            "name" => tool.name, "input" => input))
+                end
+                content
+            else
+                deepcopy(preserved)
             end
             push!(conversation, Dict("role" => "assistant", "content" => blocks))
         elseif istoolmessage(msg)
@@ -1105,14 +1112,15 @@ function aitools(prompt_schema::AbstractAnthropicSchema, prompt::ALLOWED_PROMPT_
             api_kwargs...)
 
         finish_reason = get(resp.response, :stop_reason, nothing)
+        content_blocks = resp.response[:content]
         content_str = mapreduce(x -> get(x, :text, ""), *,
-            filter(x -> x[:type] != "tool_use", resp.response[:content]), init = "") |>
+            filter(x -> x[:type] != "tool_use", content_blocks), init = "") |>
                       strip
         tools_array = [ToolMessage(;
                            content = nothing, tool_call_id = tool_call[:id],
                            raw = JSON3.write(tool_call[:input]),
                            args = tool_call[:input], name = tool_call[:name])
-                       for tool_call in resp.response[:content]
+                       for tool_call in content_blocks
                        if tool_call[:type] == "tool_use"]
         content = finish_reason == "tool_use" && isempty(content_str) ? nothing :
                   content_str
@@ -1125,6 +1133,15 @@ function aitools(prompt_schema::AbstractAnthropicSchema, prompt::ALLOWED_PROMPT_
         _extract_anthropic_extras!(extras, resp)
         length(tools_array) > 0 && (extras[:tool_calls] = tools_array)
         extras[:content] = content_str
+        # A tool continuation must replay signed and redacted thinking blocks exactly
+        # where the provider placed them in the original assistant response.
+        if !isempty(tools_array) &&
+           any(block -> block[:type] in ("thinking", "redacted_thinking"), content_blocks)
+            extras[:anthropic_content_blocks] = map(content_blocks) do block
+                deepcopy(Dict{String, Any}(string(key) => value
+                for (key, value) in pairs(block)))
+            end
+        end
 
         ## Build message using unified builder
         msg = build_message(AIToolRequest, content, usage;
