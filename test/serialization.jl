@@ -96,3 +96,7 @@ end
     @test tr2.to == tr.to
     @test unwrap(tr) == unwrap(tr2) == obj
 end
+
+include("regressions/atomic_transcript_writes.jl")
+
+include("regressions/staging_filename_failures.jl")
