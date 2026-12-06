@@ -318,7 +318,7 @@ Returns an AIMessage with the response content and additional information in the
 - `enable_websearch=false`: Whether to enable web search capabilities
 - `model`: The model to use (defaults to MODEL_CHAT)
 - `verbose=true`: Whether to print verbose information
-- `api_key`: The API key for OpenAI (defaults to `""`, falls back to ENV["OPENAI_API_KEY"])
+- `api_key`: The API key for OpenAI (defaults to the effective package `OPENAI_API_KEY` setting)
 - `streamcallback=nothing`: Callback function for streaming responses
 - `api_kwargs`: Additional API-specific keyword arguments:
   - `reasoning`: Control reasoning effort/verbosity, e.g., `Dict("effort" => "low")` or `Dict("summary" => "auto")`
@@ -372,8 +372,8 @@ function aigenerate(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT
     global MODEL_ALIASES
     # Resolve model alias to full model name
     model_id = get(MODEL_ALIASES, model, model)
-    # Resolve API key - use provided key or fall back to environment variable
-    api_key = isempty(api_key) ? get(ENV, "OPENAI_API_KEY", "") : api_key
+    # Match Chat Completions: explicit credentials override package preferences.
+    api_key = isempty(api_key) ? OPENAI_API_KEY : api_key
 
     start_time = time()
 
@@ -515,7 +515,7 @@ function aiextract(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT_
     # Resolve model alias to full model name
     model_id = get(MODEL_ALIASES, model, model)
     # Resolve API key
-    api_key = isempty(api_key) ? get(ENV, "OPENAI_API_KEY", "") : api_key
+    api_key = isempty(api_key) ? OPENAI_API_KEY : api_key
 
     start_time = time()
 
