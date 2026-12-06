@@ -208,3 +208,29 @@ end
     @test airetry!(_ -> true, aicall; throw = true, verbose = 0) === aicall
     @test isvalid(aicall)
 end
+
+@testset "Evaluation restores active context after callback errors" begin
+    call = AICall(identity, "prompt")
+    left = expand!(call.samples, PT.AbstractMessage[PT.AIMessage("left")])
+    right = expand!(call.samples, PT.AbstractMessage[PT.AIMessage("right")])
+    call.conversation = right.data
+    call.active_sample_id = right.id
+    previous = call.conversation
+    @test_throws ErrorException("predicate failed") evaluate_condition!(_ -> error("predicate failed"), call)
+    @test call.conversation === previous
+    @test call.active_sample_id == right.id
+    predicate = x -> PT.last_output(x) == "left" ? true : error("later failed")
+    @test_throws ErrorException("later failed") evaluate_condition!(predicate, call)
+    @test left.wins == left.visits == 1
+    @test right.visits == 0
+    @test call.conversation === previous
+    @test call.active_sample_id == right.id
+    @test_throws ErrorException("feedback failed") evaluate_condition!(
+        _ -> false, call, _ -> error("feedback failed"))
+    @test call.conversation === previous
+    @test call.active_sample_id == right.id
+    _, chosen = evaluate_condition!(_ -> true, call)
+    @test chosen === right
+    @test call.conversation === previous
+    @test call.active_sample_id == right.id
+end

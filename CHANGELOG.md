@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - AgentTools now caps requested and admitted samples to the remaining generation budget.
 - AgentTools sample IDs are now unique within a tree, including random collisions.
 - Exhausted agent invocations now report failure before appending a new user prompt.
+- AgentTools evaluation restores the active conversation even when callbacks throw.
 
 ### Updated
 - Queue documentation previews and releases so simultaneous deployments preserve each other.
