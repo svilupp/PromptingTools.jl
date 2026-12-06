@@ -24,8 +24,8 @@ You will need to set this key as an environment variable before using PromptingT
 
 For a quick start, simply set it via `ENV["OPENAI_API_KEY"] = "your-api-key"`
 Alternatively, you can:
-- set it in the terminal before launching Julia: `export OPENAI_API_KEY = <your key>`
-- set it in your `setup.jl` (make sure not to commit it to GitHub!)
+- set it in the terminal before launching Julia: `export OPENAI_API_KEY="your-api-key"`
+- set it in your `startup.jl` (make sure not to commit it to GitHub!)
 
 Make sure to start Julia from the same terminal window where you set the variable.
 Easy check in Julia, run `ENV["OPENAI_API_KEY"]` and you should see your key!
@@ -41,7 +41,7 @@ PromptingTools can be installed using the following commands:
 
 ```julia
 using Pkg
-Pkg.add("PromptingTools.jl")
+Pkg.add("PromptingTools")
 ```
 
 Throughout the rest of this tutorial, we will assume that you have installed the
@@ -50,7 +50,7 @@ relevant variables into your current namespace.
 
 ## Quick Start with `@ai_str`
 
-The easiest start is the `@ai_str` macro. Simply type `ai"your prompt"` and you will get a response from the default model (GPT-3.5 Turbo).
+The easiest start is the `@ai_str` macro. Simply type `ai"your prompt"` and you will get a response from the default model selected by the `MODEL_CHAT` preference.
 
 ```julia
 ai"What is the capital of France?"

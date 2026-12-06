@@ -927,8 +927,8 @@ ENV["OPENAI_API_KEY"] = "your-api-key"
 ```
 
 As a one-off, you can: 
-- set it in the terminal before launching Julia: `export OPENAI_API_KEY = <your key>`
-- set it in your `setup.jl` (make sure not to commit it to GitHub!)
+- set it in the terminal before launching Julia: `export OPENAI_API_KEY="your-api-key"`
+- set it in your `startup.jl` (make sure not to commit it to GitHub!)
 
 Make sure to start Julia from the same terminal window where you set the variable.
 Easy check in Julia, run `ENV["OPENAI_API_KEY"]` and you should see your key!
