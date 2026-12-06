@@ -412,3 +412,5 @@ end
     @test length(messages) == 7
     @test messages[1].content == "first"
 end
+
+include("regressions/google_thinking_cost.jl")
