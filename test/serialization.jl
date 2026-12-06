@@ -98,3 +98,5 @@ end
 end
 
 include("regressions/atomic_transcript_writes.jl")
+
+include("regressions/staging_filename_failures.jl")
