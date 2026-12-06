@@ -1093,3 +1093,31 @@ end
     @test msg5.extras[:cache_read_tokens] == 25
     @test msg5.extras[:cache_read_input_tokens] == 25
 end
+
+anthropic_increment(n::Int) = n + 1
+
+@testset "Anthropic tool calls round-trip through a continuation" begin
+    makecall(id, n) = Dict(:type => "tool_use", :id => id, :name => "anthropic_increment",
+        :input => Dict(:n => n))
+    schema = PT.TestEchoAnthropicSchema(; status = 200,
+        response = Dict(:usage => Dict(),
+            :stop_reason => "tool_use", :content =>
+                [Dict(:type => "text", :text => "Checking"),
+                    makecall("one", 1), makecall("two", 2)]))
+    history = PT.aitools(schema, "compute"; tools = [anthropic_increment],
+        return_all = true, verbose = false)
+    requested = last(history)
+    for call in PT.tool_calls(requested)
+        call.content = PT.execute_tool(PT.tool_call_signature(anthropic_increment), call)
+        push!(history, call)
+    end
+    rendered = PT.aigenerate(schema, history; dry_run = true, return_all = true)
+    assistant, results = rendered.conversation[(end - 1):end]
+    @test assistant["role"] == "assistant"
+    @test first(assistant["content"])["text"] == "Checking"
+    @test [block["id"] for block in assistant["content"][2:end]] == ["one", "two"]
+    @test [block["input"][:n] for block in assistant["content"][2:end]] == [1, 2]
+    @test results["role"] == "user"
+    @test [block["tool_use_id"] for block in results["content"]] == ["one", "two"]
+    @test [block["content"] for block in results["content"]] == ["2", "3"]
+end
