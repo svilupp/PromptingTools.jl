@@ -752,6 +752,8 @@ end
         return_type = Fruit, cache = :bad)
 end
 
+include("regressions/anthropic_tool_thinking_history.jl")
+
 @testset "aitools-Anthropic" begin
     # Define a test tool
     struct WeatherTool
