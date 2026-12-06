@@ -6,6 +6,7 @@ using PromptingTools: tool_call_signature, parse_tool
 using PromptingTools: issystemmessage, isusermessage, isaimessage
 
 include("regressions/responses_conversation_input.jl")
+include("regressions/responses_stream_callback_reuse.jl")
 
 @testset "render-OpenAIResponses" begin
     schema = OpenAIResponseSchema()
