@@ -188,8 +188,14 @@ const PT = PromptingTools
 end
 
 @testset "aigenerate-Google" begin
-    # break without the extension
-    @test_throws ArgumentError aigenerate(PT.GoogleSchema(), "Hello World")
+    # Exercise credential validation independently of the developer's environment.
+    previous_key = PT.GOOGLE_API_KEY
+    try
+        PT.GOOGLE_API_KEY = ""
+        @test_throws ArgumentError aigenerate(PT.GoogleSchema(), "Hello World")
+    finally
+        PT.GOOGLE_API_KEY = previous_key
+    end
 
     # corresponds to GoogleGenAI v0.1.0
     # Test the monkey patch
@@ -406,3 +412,5 @@ end
     @test length(messages) == 7
     @test messages[1].content == "first"
 end
+
+include("regressions/google_thinking_cost.jl")

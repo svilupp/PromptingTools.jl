@@ -25,8 +25,8 @@ function _extract_anthropic_extras!(extras::Dict{Symbol, Any}, resp)
     haskey(usage, :cache_creation_input_tokens) &&
         (extras[:cache_write_tokens] = usage[:cache_creation_input_tokens])
     ## Ephemeral cache details
-    if haskey(usage, :cache_creation)
-        details = usage[:cache_creation]
+    details = get(usage, :cache_creation, nothing)
+    if !isnothing(details)
         extras[:cache_creation] = details
         haskey(details, :ephemeral_1h_input_tokens) &&
             (extras[:cache_write_1h_tokens] = details[:ephemeral_1h_input_tokens])
@@ -48,6 +48,19 @@ function _extract_anthropic_extras!(extras::Dict{Symbol, Any}, resp)
     return extras
 end
 
+# Saved usage can contain nested dictionaries with string keys.
+_anthropic_usage_field(data, key::Symbol) = nothing
+_anthropic_usage_field(data::NamedTuple, key::Symbol) = get(data, key, nothing)
+function _anthropic_usage_field(data::AbstractDict, key::Symbol)
+    haskey(data, key) ? data[key] : get(data, string(key), nothing)
+end
+
+function _anthropic_cache_write_1h(usage, total_writes::Int)
+    details = _anthropic_usage_field(usage, :cache_creation)
+    count = _anthropic_usage_field(details, :ephemeral_1h_input_tokens)
+    return count isa Int ? clamp(count, 0, max(total_writes, 0)) : 0
+end
+
 """
     extract_usage(schema::AbstractAnthropicSchema, resp; model_id="", elapsed=0.0) -> TokenUsage
 
@@ -61,12 +74,12 @@ function extract_usage(::AbstractAnthropicSchema, resp; model_id::String = "", e
     input_tokens = get(usage_dict, :input_tokens, 0)
     output_tokens = get(usage_dict, :output_tokens, 0)
     cache_read_tokens = get(usage_dict, :cache_read_input_tokens, 0)
-    cache_write_tokens = get(usage_dict, :cache_creation_input_tokens, 0)
+    cache_write_tokens = something(get(usage_dict, :cache_creation_input_tokens, nothing), 0)
 
     # Calculate cost with cache adjustments
     cost = call_cost_with_cache(
         input_tokens + cache_read_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-        model_id)
+        model_id; cache_write_1h = _anthropic_cache_write_1h(usage_dict, cache_write_tokens))
 
     TokenUsage(;
         input_tokens, output_tokens,
@@ -134,15 +147,22 @@ function render(schema::AbstractAnthropicSchema,
                 Dict("role" => role4render(schema, msg),
                     "content" => [Dict{String, Any}("type" => "text", "text" => content)]))
         elseif isaitoolrequest(msg)
-            blocks = Dict{String, Any}[]
-            if !isnothing(msg.content) && !isempty(msg.content)
-                push!(blocks, Dict("type" => "text", "text" => msg.content))
-            end
-            for tool in msg.tool_calls
-                input = isnothing(tool.args) ? JSON3.read(tool.raw) : tool.args
-                push!(blocks,
-                    Dict("type" => "tool_use", "id" => tool.tool_call_id,
-                        "name" => tool.name, "input" => input))
+            preserved = isnothing(msg.extras) ? nothing :
+                        get(msg.extras, :anthropic_content_blocks, nothing)
+            blocks = if isnothing(preserved)
+                content = Dict{String, Any}[]
+                if !isnothing(msg.content) && !isempty(msg.content)
+                    push!(content, Dict("type" => "text", "text" => msg.content))
+                end
+                for tool in msg.tool_calls
+                    input = isnothing(tool.args) ? JSON3.read(tool.raw) : tool.args
+                    push!(content,
+                        Dict("type" => "tool_use", "id" => tool.tool_call_id,
+                            "name" => tool.name, "input" => input))
+                end
+                content
+            else
+                deepcopy(preserved)
             end
             push!(conversation, Dict("role" => "assistant", "content" => blocks))
         elseif istoolmessage(msg)
@@ -1092,14 +1112,15 @@ function aitools(prompt_schema::AbstractAnthropicSchema, prompt::ALLOWED_PROMPT_
             api_kwargs...)
 
         finish_reason = get(resp.response, :stop_reason, nothing)
+        content_blocks = resp.response[:content]
         content_str = mapreduce(x -> get(x, :text, ""), *,
-            filter(x -> x[:type] != "tool_use", resp.response[:content]), init = "") |>
+            filter(x -> x[:type] != "tool_use", content_blocks), init = "") |>
                       strip
         tools_array = [ToolMessage(;
                            content = nothing, tool_call_id = tool_call[:id],
                            raw = JSON3.write(tool_call[:input]),
                            args = tool_call[:input], name = tool_call[:name])
-                       for tool_call in resp.response[:content]
+                       for tool_call in content_blocks
                        if tool_call[:type] == "tool_use"]
         content = finish_reason == "tool_use" && isempty(content_str) ? nothing :
                   content_str
@@ -1112,6 +1133,15 @@ function aitools(prompt_schema::AbstractAnthropicSchema, prompt::ALLOWED_PROMPT_
         _extract_anthropic_extras!(extras, resp)
         length(tools_array) > 0 && (extras[:tool_calls] = tools_array)
         extras[:content] = content_str
+        # A tool continuation must replay signed and redacted thinking blocks exactly
+        # where the provider placed them in the original assistant response.
+        if !isempty(tools_array) &&
+           any(block -> block[:type] in ("thinking", "redacted_thinking"), content_blocks)
+            extras[:anthropic_content_blocks] = map(content_blocks) do block
+                deepcopy(Dict{String, Any}(string(key) => value
+                for (key, value) in pairs(block)))
+            end
+        end
 
         ## Build message using unified builder
         msg = build_message(AIToolRequest, content, usage;

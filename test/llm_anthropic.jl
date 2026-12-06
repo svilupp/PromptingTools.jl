@@ -752,6 +752,8 @@ end
         return_type = Fruit, cache = :bad)
 end
 
+include("regressions/anthropic_tool_thinking_history.jl")
+
 @testset "aitools-Anthropic" begin
     # Define a test tool
     struct WeatherTool
@@ -1121,3 +1123,5 @@ anthropic_increment(n::Int) = n + 1
     @test [block["tool_use_id"] for block in results["content"]] == ["one", "two"]
     @test [block["content"] for block in results["content"]] == ["2", "3"]
 end
+
+include("regressions/anthropic_cache_write_ttl.jl")

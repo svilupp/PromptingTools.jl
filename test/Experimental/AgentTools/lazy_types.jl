@@ -195,6 +195,8 @@ end
     @test output == "AICodeFixer(Rounds: 0/5)"
 end
 
+include("regressions/initial_fixer_recovery.jl")
+
 @testset "AICall sample budget caps provider batches" begin
     function sampling_provider(; excess = 0, fail = false, empty_result = false)
         requested = Int[]
