@@ -13,16 +13,18 @@ function _transcript_stage(directory; mode = 0o666)
     end
 end
 
-function _transcript_destination(path::AbstractString)
-    destination = abspath(path)
+function _transcript_destination(path::AbstractString; follow_symlinks::Bool)
     seen = Set{String}()
-    while islink(destination)
+    while true
+        directory, name = splitdir(path)
+        # Resolve the directory before handling the leaf, so symlink/.. follows the OS.
+        parent = realpath(isempty(directory) ? "." : directory)
+        destination = joinpath(parent, name)
+        (!follow_symlinks || !islink(destination)) && return destination
         destination in seen && throw(ArgumentError("Cyclic transcript symlink"))
         push!(seen, destination)
-        target = readlink(destination)
-        destination = abspath(joinpath(dirname(destination), target))
+        path = joinpath(parent, readlink(destination))
     end
-    return destination
 end
 
 function _rename_transcript(staged, destination)
@@ -58,7 +60,7 @@ end
 function _write_transcript_file(writer::Function, path::AbstractString;
         replace::Bool = true, open_stage = _transcript_stage,
         link_file = Base.Filesystem.hardlink)
-    destination = replace ? _transcript_destination(path) : abspath(path)
+    destination = _transcript_destination(path; follow_symlinks = replace)
     # Special files are streams; preserve their existing semantics and identity.
     if replace && ispath(destination) && !isfile(destination)
         open(writer, destination, "w")
