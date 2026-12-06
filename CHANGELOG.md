@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Google rendering now merges complete runs of consecutive user messages.
 - Google generation now forwards explicit generation settings to GenerateContentConfig.
 - Save each automatically named conversation to a unique, exclusively created file.
+- Restore numeric content and tracing identifiers when loading a saved traced embedding.
 - Replace template metadata with the matching payload when loading an override.
 - Preserve loaded templates, metadata, and remembered paths after a failed reload.
 - Serialize template registration and lookup so concurrent successful loads retain both templates.
