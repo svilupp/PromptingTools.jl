@@ -98,10 +98,10 @@ function Base.:+(a::TokenUsage, b::TokenUsage)
         audio_input_tokens = a.audio_input_tokens + b.audio_input_tokens,
         audio_output_tokens = a.audio_output_tokens + b.audio_output_tokens,
         model_id = isempty(a.model_id) ? b.model_id : a.model_id,
-        cost = a.cost + b.cost,
+        cost = call_cost(a) + call_cost(b),
         elapsed = a.elapsed + b.elapsed,
-        extras = merge(a.extras, b.extras, Dict(:total_tokens =>
-            total_tokens(a) + total_tokens(b)))
+        extras = merge(a.extras, b.extras, Dict{Symbol, Any}(
+            :total_tokens => total_tokens(a) + total_tokens(b), :cost_aggregated => true))
     )
 end
 
