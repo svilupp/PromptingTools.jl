@@ -78,7 +78,7 @@ aicall = AICall(aigenerate)
 # With arguments and kwargs like ai* functions
 # from `aigenerate(schema, conversation; model="abc", api_kwargs=(; temperature=0.1))`
 # to
-aicall = AICall(aigenerate, schema, conversation; model="abc", api_kwargs=(; temperature=0.1)
+aicall = AICall(aigenerate, schema, conversation; model="abc", api_kwargs=(; temperature=0.1))
 
 # Or with a template
 aicall = AIGenerate(:JuliaExpertAsk; ask="xyz", model="abc", api_kwargs=(; temperature=0.1))
@@ -87,7 +87,7 @@ aicall = AIGenerate(:JuliaExpertAsk; ask="xyz", model="abc", api_kwargs=(; tempe
 Trigger the AICall with `run!` (it returns the update `AICall` struct back):
 ```julia
 aicall |> run!
-````
+```
 
 You can also use `AICall` as a functor to trigger the AI call with a `UserMessage` or simply the text to send:
 ```julia

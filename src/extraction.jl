@@ -527,6 +527,7 @@ If there are multiple items you want to extract, define a wrapper struct to get 
 struct MyMeasurementWrapper
     measurements::Vector{MyMeasurement}
 end
+```
 
 Or if you want your extraction to fail gracefully when data isn't found, use `MaybeExtract{T}` wrapper (inspired by Instructor package!):
 ```

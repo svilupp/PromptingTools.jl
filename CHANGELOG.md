@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Include native Google thinking tokens once in output cost estimates while keeping visible output and provider total counts distinct.
 - Use patched Vite 6.4.5 for the docs through a scoped VitePress override.
+- Restore generated reference anchors and internal links between documentation pages.
 - Correct rendering tests to assert supplied prompt substitutions while preserving missing placeholders, assistant replies, and replayed history.
 - Keep documented concrete struct descriptions in generated schemas and tools when the struct has a custom abstract supertype.
 - Verify the documented maximum distance for empty inputs to longest-common-subsequence matching.

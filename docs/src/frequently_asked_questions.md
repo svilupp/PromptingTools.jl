@@ -6,7 +6,7 @@ OpenAI's models are at the forefront of AI research and provide robust, state-of
 
 There will be situations not or cannot use it (eg, privacy, cost, etc.). In that case, you can use local models (eg, Ollama) or other APIs (eg, Anthropic).
 
-Note: To get started with [Ollama.ai](https://ollama.ai/), see the [Setup Guide for Ollama](#setup-guide-for-ollama) section below.
+Note: To get started with [Ollama.ai](https://ollama.ai/), see the [Setup Guide for Ollama](@ref "Setup Guide for Ollama") section below.
 
 ## Why use the Responses API instead of Chat Completions?
 
@@ -327,7 +327,7 @@ If you tend to use non-default options, it can get tedious to specify `PT.*` eve
 There are three ways how you can customize your workflows (especially when you use Ollama or other local models):
 
 1) Import the functions/types you need explicitly at the top (eg, `using PromptingTools: OllamaSchema`)
-2) Register your model and its associated schema  (`PT.register_model!(; name="123", schema=PT.OllamaSchema())`). You won't have to specify the schema anymore only the model name. See [Working with Ollama](#working-with-ollama) for more information.
+2) Register your model and its associated schema  (`PT.register_model!(; name="123", schema=PT.OllamaSchema())`). You won't have to specify the schema anymore only the model name. See [Local models with Ollama.ai](@ref "Local models with Ollama.ai") for more information.
 3) Override your default model (`PT.MODEL_CHAT`) and schema (`PT.PROMPT_SCHEMA`). It can be done persistently with Preferences, eg, `PT.set_preferences!("PROMPT_SCHEMA" => "OllamaSchema", "MODEL_CHAT"=>"llama2")`.
 
 ## Using Custom API Providers like Azure or Databricks

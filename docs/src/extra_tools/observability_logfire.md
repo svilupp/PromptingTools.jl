@@ -208,7 +208,7 @@ See the full example at [`examples/observability_with_logfire.jl`](https://githu
 
 ## Combining with TextPrompts.jl
 
-For a complete LLM workflow, combine Logfire.jl with [TextPrompts.jl](prompt_management_textprompts.md) for prompt management:
+For a complete LLM workflow, combine Logfire.jl with [TextPrompts.jl](@ref "Prompt Management with TextPrompts.jl") for prompt management:
 
 ```julia
 using TextPrompts, PromptingTools, Logfire
@@ -231,5 +231,5 @@ This enables a powerful workflow: version prompts in git, trace calls in Logfire
 - [Logfire.jl Documentation](https://svilupp.github.io/Logfire.jl/dev)
 - [Logfire.jl GitHub](https://github.com/svilupp/Logfire.jl)
 - [Pydantic Logfire](https://pydantic.dev/logfire)
-- [TextPrompts.jl - Prompt Management](prompt_management_textprompts.md)
+- [TextPrompts.jl - Prompt Management](@ref "Prompt Management with TextPrompts.jl")
 - [Discourse Announcement](https://discourse.julialang.org/t/announcing-logfire-jl-textprompts-jl-observability-and-prompt-management-for-julia-genai/134268)
