@@ -2,7 +2,7 @@
 function _new_history_conversation(prompt, model)
     conv = aigenerate(prompt; model, return_all = true)
     lock(CONV_HISTORY_LOCK) do
-        push_conversation!(CONV_HISTORY, conv, MAX_HISTORY_LENGTH)
+        push_conversation!(CONV_HISTORY, conv, something(MAX_HISTORY_LENGTH, 0))
     end
     return last(conv)
 end
