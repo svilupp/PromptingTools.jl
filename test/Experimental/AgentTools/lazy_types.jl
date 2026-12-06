@@ -320,3 +320,5 @@ end
         @test attempts[] == 4
     end
 end
+
+include("regressions/explicit_temperature.jl")

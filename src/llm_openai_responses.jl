@@ -153,6 +153,7 @@ The Responses API expects:
 function render(schema::AbstractOpenAIResponseSchema,
         messages::Vector{<:AbstractMessage};
         conversation::AbstractVector{<:AbstractMessage} = AbstractMessage[],
+        previous_response_id::Union{Nothing, AbstractString} = nothing,
         no_system_message::Bool = false,
         kwargs...)
     # First, use NoSchema to process placeholders and organize messages
@@ -162,14 +163,22 @@ function render(schema::AbstractOpenAIResponseSchema,
     system_msg = nothing
     input_messages = Dict{String, Any}[]
     has_user = false
+    # A matching local reply identifies the prefix already owned by the server.
+    # Unrelated local history and all items after that reply remain new input.
+    server_prefix = isnothing(previous_response_id) ? nothing :
+                    findlast(
+        msg -> isaimessage(msg) &&
+               get(msg.extras, :response_id, nothing) == previous_response_id, processed)
 
-    for msg in processed
+    for (index, msg) in enumerate(processed)
         if issystemmessage(msg)
             system_msg = msg
         elseif isusermessage(msg)
+            !isnothing(server_prefix) && index <= server_prefix && continue
             has_user = true
             push!(input_messages, Dict("role" => "user", "content" => msg.content))
         elseif isaimessage(msg)
+            !isnothing(server_prefix) && index <= server_prefix && continue
             push!(input_messages, Dict("role" => "assistant", "content" => msg.content))
         else
             throw(ArgumentError("Unsupported Responses history message: $(typeof(msg))"))
@@ -314,7 +323,7 @@ Returns an AIMessage with the response content and additional information in the
   - A string (sent as user input)
   - A vector of AbstractMessages (SystemMessage becomes instructions, UserMessage becomes input)
   - An AITemplate or Symbol for template-based prompts
-- `previous_response_id=nothing`: ID of a previous response to continue the conversation
+- `previous_response_id=nothing`: ID of a previous response to continue the conversation. A matching local reply is retained in the returned transcript but its prefix is not sent twice; unrelated local context remains new input.
 - `enable_websearch=false`: Whether to enable web search capabilities
 - `model`: The model to use (defaults to MODEL_CHAT)
 - `verbose=true`: Whether to print verbose information
@@ -378,7 +387,9 @@ function aigenerate(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT
     start_time = time()
 
     # Process the prompt to get input and instructions using unified render
-    rendered = render(schema, prompt; no_system_message, kwargs...)
+    api_kwargs = get(kwargs, :api_kwargs, NamedTuple())
+    previous_response_id = get(api_kwargs, :previous_response_id, previous_response_id)
+    rendered = render(schema, prompt; previous_response_id, no_system_message, kwargs...)
     if dry_run
         return finalize_outputs(prompt, rendered, nothing;
             return_all, dry_run, no_system_message, kwargs...)
@@ -501,6 +512,7 @@ println(result.extras[:reasoning_content])
 """
 function aiextract(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT_TYPE;
         return_type::Union{Type, AbstractTool},
+        previous_response_id::Union{Nothing, AbstractString} = nothing,
         model::AbstractString = MODEL_CHAT,
         return_all::Bool = false,
         dry_run::Bool = false,
@@ -520,7 +532,9 @@ function aiextract(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT_
     start_time = time()
 
     # Process the prompt
-    rendered = render(schema, prompt; no_system_message, kwargs...)
+    api_kwargs = get(kwargs, :api_kwargs, NamedTuple())
+    previous_response_id = get(api_kwargs, :previous_response_id, previous_response_id)
+    rendered = render(schema, prompt; previous_response_id, no_system_message, kwargs...)
     if dry_run
         return finalize_outputs(prompt, rendered, nothing;
             return_all, dry_run, no_system_message, kwargs...)
@@ -574,6 +588,7 @@ function aiextract(schema::AbstractOpenAIResponseSchema, prompt::ALLOWED_PROMPT_
         model_id,
         rendered.input;
         instructions = rendered.instructions,
+        previous_response_id,
         http_kwargs,
         api_kwargs = merged_kwargs
     )
