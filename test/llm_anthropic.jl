@@ -1121,3 +1121,5 @@ anthropic_increment(n::Int) = n + 1
     @test [block["tool_use_id"] for block in results["content"]] == ["one", "two"]
     @test [block["content"] for block in results["content"]] == ["2", "3"]
 end
+
+include("regressions/anthropic_cache_write_ttl.jl")

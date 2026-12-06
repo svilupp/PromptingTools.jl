@@ -25,8 +25,8 @@ function _extract_anthropic_extras!(extras::Dict{Symbol, Any}, resp)
     haskey(usage, :cache_creation_input_tokens) &&
         (extras[:cache_write_tokens] = usage[:cache_creation_input_tokens])
     ## Ephemeral cache details
-    if haskey(usage, :cache_creation)
-        details = usage[:cache_creation]
+    details = get(usage, :cache_creation, nothing)
+    if !isnothing(details)
         extras[:cache_creation] = details
         haskey(details, :ephemeral_1h_input_tokens) &&
             (extras[:cache_write_1h_tokens] = details[:ephemeral_1h_input_tokens])
@@ -48,6 +48,19 @@ function _extract_anthropic_extras!(extras::Dict{Symbol, Any}, resp)
     return extras
 end
 
+# Saved usage can contain nested dictionaries with string keys.
+_anthropic_usage_field(data, key::Symbol) = nothing
+_anthropic_usage_field(data::NamedTuple, key::Symbol) = get(data, key, nothing)
+function _anthropic_usage_field(data::AbstractDict, key::Symbol)
+    haskey(data, key) ? data[key] : get(data, string(key), nothing)
+end
+
+function _anthropic_cache_write_1h(usage, total_writes::Int)
+    details = _anthropic_usage_field(usage, :cache_creation)
+    count = _anthropic_usage_field(details, :ephemeral_1h_input_tokens)
+    return count isa Int ? clamp(count, 0, max(total_writes, 0)) : 0
+end
+
 """
     extract_usage(schema::AbstractAnthropicSchema, resp; model_id="", elapsed=0.0) -> TokenUsage
 
@@ -61,12 +74,12 @@ function extract_usage(::AbstractAnthropicSchema, resp; model_id::String = "", e
     input_tokens = get(usage_dict, :input_tokens, 0)
     output_tokens = get(usage_dict, :output_tokens, 0)
     cache_read_tokens = get(usage_dict, :cache_read_input_tokens, 0)
-    cache_write_tokens = get(usage_dict, :cache_creation_input_tokens, 0)
+    cache_write_tokens = something(get(usage_dict, :cache_creation_input_tokens, nothing), 0)
 
     # Calculate cost with cache adjustments
     cost = call_cost_with_cache(
         input_tokens + cache_read_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-        model_id)
+        model_id; cache_write_1h = _anthropic_cache_write_1h(usage_dict, cache_write_tokens))
 
     TokenUsage(;
         input_tokens, output_tokens,

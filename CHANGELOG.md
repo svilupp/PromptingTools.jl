@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use provider token totals without recounting cached inputs or reasoning, including mixed-provider usage sums.
 - Accept null usage and token detail objects in OpenAI-compatible responses.
 - Count ordinary Anthropic input and cache reads independently when estimating cost.
+- Price one-hour Anthropic cache writes at their own rate and fall back to the five-minute rate for aggregate-only usage.
 - Sum billable conversation turns with missing run IDs and ignore annotations and metadata.
 - Apply the documented GPT-6 long-input tier above 272,000 input tokens for regular and cached usage.
 - Render Anthropic tool requests and their linked results when continuing a conversation.
