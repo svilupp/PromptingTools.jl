@@ -48,20 +48,24 @@ function extract_config(kwargs, default_config::T) where {T}
     return NamedTuple(new_kwargs), config
 end
 
+_sample_message(msg) = msg
+_sample_message(msg::PT.AbstractTracerMessage) = _sample_message(PT.unwrap(msg))
+
 "If the conversation has multiple AIMessage samples, split them into separate conversations with the common past."
 function split_multi_samples(conv)
     ## shortcircuit if the conversation is too short, has no AIMessage or has no integer sample_id
-    if length(conv) <= 1 || !(last(conv) isa PT.AIMessage) ||
-       isnothing(last(conv).sample_id)
+    if length(conv) <= 1 || !PT.isaimessage(last(conv)) ||
+       isnothing(_sample_message(last(conv)).sample_id)
         return [conv]
     end
 
     split_convos = typeof(conv)[]
-    run_id = last(conv).run_id
+    run_id = _sample_message(last(conv)).run_id
     ## Extract the common history for all new samples
-    past_conv = filter(x -> !PT.isaimessage(x) || x.run_id != run_id, conv)
+    past_conv = filter(
+        x -> !PT.isaimessage(x) || _sample_message(x).run_id != run_id, conv)
     for i in eachindex(conv)
-        if PT.isaimessage(conv[i]) && conv[i].run_id == run_id
+        if PT.isaimessage(conv[i]) && _sample_message(conv[i]).run_id == run_id
             push!(split_convos, vcat(copy(past_conv)..., conv[i]))
         end
     end
