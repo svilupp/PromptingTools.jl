@@ -207,7 +207,7 @@ const split_by_length = recursive_splitter
 """
     wrap_string(str::String,
         text_width::Int = 20;
-        newline::Union{AbstractString, AbstractChar} = '\n')
+        newline::Union{AbstractString, AbstractChar} = '\\n')
 
 Breaks a string into lines of at most `text_width` characters. The width must be
 positive. Existing line breaks are preserved. The `newline` character or
@@ -293,8 +293,6 @@ end
 ```
 
 But it might be easier to use directly the convenience wrapper `distance_longest_common_subsequence`!
-
-```
 """
 function length_longest_common_subsequence(itr1::AbstractString, itr2::AbstractString)
     m, n = length(itr1) + 1, length(itr2) + 1

@@ -1,7 +1,7 @@
 # Reference for AgentTools
 
 ```@index
-Modules = [PromptingTools.Experimental.AgentTools]
+Pages = ["reference_agenttools.md"]
 ```
 
 ```@autodocs

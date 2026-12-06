@@ -225,7 +225,7 @@ In the above example, we used a prompt template `:JudgeIsItTrue`, which automati
 
 > "You are an impartial AI judge evaluating whether the provided statement is \"true\" or \"false\". Answer \"unknown\" if you cannot decide."
 
-For more information on templates, see the [Templated Prompts](#templated-prompts) section.
+For more information on templates, see the [Templated Prompts](@ref "Templated Prompts") section.
 
 ### Routing to Defined Categories
 
@@ -416,7 +416,7 @@ msg = aiembed(schema, ["Embed me", "Embed me"]; model="openhermes2.5-mistral")
 msg.content # 4096×2 Matrix{Float64}:
 ```
 
-If you're getting errors, check that Ollama is running - see the [Setup Guide for Ollama](#setup-guide-for-ollama) section below.
+If you're getting errors, check that Ollama is running - see the [Setup Guide for Ollama](@ref "Setup Guide for Ollama") in the FAQ.
 
 The same API is served by [llmman](https://github.com/llmmanorg/llmman), a local model runner that pulls models as OCI artifacts or from Hugging Face and serves the Ollama API on port 17434. Use `PT.LlmManSchema()` in place of `PT.OllamaSchema()`, eg, `aigenerate(PT.LlmManSchema(), "Say hi!"; model="gemma4")` (after `llmman pull gemma4` and `llmman serve`).
 

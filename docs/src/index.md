@@ -39,15 +39,23 @@ features:
 
 
 
+```@raw html
 <p style="margin-bottom:2cm"></p>
+```
 
+```@raw html
 <div class="vp-doc" style="width:80%; margin:auto">
+```
 
+```@raw html
 <h1> Why PromptingTools.jl? </h1>
+```
 
 Prompt engineering is neither fast nor easy. Moreover, different models and their fine-tunes might require different prompt formats and tricks, or perhaps the information you work with requires special models to be used. PromptingTools.jl is meant to unify the prompts for different backends and make the common tasks (like templated prompts) as simple as possible. 
 
+```@raw html
 <h2> Getting Started </h2>
+```
 
 Add PromptingTools, set OpenAI API key and generate your first answer:
 
@@ -61,10 +69,15 @@ ai"What is the meaning of life?"
 
 For more information, see the [Getting Started](@ref) section.
 
+```@raw html
 <br>
+```
+
 Ready to simplify your GenerativeAI tasks? Dive into PromptingTools.jl now and unlock your productivity.
 
+```@raw html
 <h2> Building a More Advanced Workflow? </h2>
+```
 
 PromptingTools offers many advanced features:
 - Easy prompt templating and automatic serialization and tracing of your AI conversations for great observability
@@ -75,4 +88,6 @@ PromptingTools offers many advanced features:
 
 and more!
 
+```@raw html
 </div>
+```
