@@ -444,3 +444,5 @@ end
         @test length(readdir(dir)) == 33
     end
 end
+
+include("regressions/saver_filename_failures.jl")
