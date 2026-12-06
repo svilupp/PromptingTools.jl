@@ -55,33 +55,45 @@ function _publish_new_transcript(staged, destination; link_file = Base.Filesyste
     return nothing
 end
 
-@static if Sys.islinux()
-    _list_transcript_attributes(path, buffer, size) = ccall(:listxattr, Cssize_t,
-        (Cstring, Ptr{UInt8}, Csize_t), path, buffer, size)
-    _get_transcript_attribute(path, name, buffer, size) = ccall(:getxattr, Cssize_t,
-        (Cstring, Cstring, Ptr{UInt8}, Csize_t), path, name, buffer, size)
-    _set_transcript_attribute(path, name, buffer, size) = ccall(:setxattr, Cint,
-        (Cstring, Cstring, Ptr{UInt8}, Csize_t, Cint), path, name, buffer, size, 0)
-elseif Sys.isapple()
-    _list_transcript_attributes(path, buffer, size) = ccall(:listxattr, Cssize_t,
-        (Cstring, Ptr{UInt8}, Csize_t, Cint), path, buffer, size, 0)
-    _get_transcript_attribute(path, name, buffer, size) = ccall(:getxattr, Cssize_t,
-        (Cstring, Cstring, Ptr{UInt8}, Csize_t, Cuint, Cint),
-        path, name, buffer, size, 0, 0)
-    _set_transcript_attribute(path, name, buffer, size) = ccall(:setxattr, Cint,
-        (Cstring, Cstring, Ptr{UInt8}, Csize_t, Cuint, Cint),
-        path, name, buffer, size, 0, 0)
+function _list_transcript_attributes(path, buffer, size)
+    @static if Sys.isapple()
+        return ccall(:listxattr, Cssize_t,
+            (Cstring, Ptr{UInt8}, Csize_t, Cint), path, buffer, size, 0)
+    else
+        return ccall(:listxattr, Cssize_t,
+            (Cstring, Ptr{UInt8}, Csize_t), path, buffer, size)
+    end
+end
+
+function _get_transcript_attribute(path, name, buffer, size)
+    @static if Sys.isapple()
+        return ccall(:getxattr, Cssize_t,
+            (Cstring, Cstring, Ptr{UInt8}, Csize_t, Cuint, Cint),
+            path, name, buffer, size, 0, 0)
+    else
+        return ccall(:getxattr, Cssize_t,
+            (Cstring, Cstring, Ptr{UInt8}, Csize_t), path, name, buffer, size)
+    end
+end
+
+function _set_transcript_attribute(path, name, buffer, size)
+    @static if Sys.isapple()
+        return ccall(:setxattr, Cint,
+            (Cstring, Cstring, Ptr{UInt8}, Csize_t, Cuint, Cint),
+            path, name, buffer, size, 0, 0)
+    else
+        return ccall(:setxattr, Cint,
+            (Cstring, Cstring, Ptr{UInt8}, Csize_t, Cint), path, name, buffer, size, 0)
+    end
 end
 
 function _copy_transcript_attributes(source, destination)
     @static if Sys.islinux() || Sys.isapple()
         size = _list_transcript_attributes(source, C_NULL, 0)
-        # Some filesystems assign attribute reads the same access as file reads.
-        if size < 0 && Base.Libc.errno() in (Base.Libc.ENOTSUP, Base.Libc.EACCES)
-            return nothing
-        end
-        systemerror("list transcript attributes", size < 0)
-        size == 0 && return nothing
+        # Unsupported attributes and missing read access leave nothing to copy.
+        systemerror("list transcript attributes",
+            size < 0 && Base.Libc.errno() ∉ (Base.Libc.ENOTSUP, Base.Libc.EACCES))
+        size <= 0 && return nothing
         names = Vector{UInt8}(undef, size)
         count = _list_transcript_attributes(source, names, size)
         count < 0 && Base.Libc.errno() == Base.Libc.EACCES && return nothing
