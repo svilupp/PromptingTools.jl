@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Expensive retry feedback now observes the sample receiving the feedback.
 - Code fixers now checkpoint completed rounds and resume failed rounds without duplicate prompts.
 - Code evaluation now clears stale diagnostics before validation and parsing failures.
+- Google rendering now merges complete runs of consecutive user messages.
 
 ### Updated
 - Queue documentation previews and releases so simultaneous deployments preserve each other.

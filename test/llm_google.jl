@@ -374,3 +374,23 @@ end
     @test_throws ErrorException aiscan(GoogleSchema(), "prompt")
     @test_throws ErrorException aiimage(GoogleSchema(), "prompt")
 end
+
+@testset "Google consecutive user runs" begin
+    schema = GoogleSchema()
+    for n in 1:6
+        messages = AbstractMessage[UserMessage("turn$i") for i in 1:n]
+        rows = render(schema, messages).conversation
+        @test length(rows) == 1
+        @test rows[1][:role] == "user"
+        @test rows[1][:parts][1]["text"] == join(["turn$i" for i in 1:n], "\n\n")
+    end
+    messages = AbstractMessage[UserMessage("first"), UserMessage(""),
+        UserMessage("second"), AIMessage("reply"), UserMessage("third"),
+        UserMessage("fourth"), UserMessage("fifth")]
+    rows = render(schema, messages).conversation
+    @test [row[:role] for row in rows] == ["user", "model", "user"]
+    @test [row[:parts][1]["text"] for row in rows] ==
+          ["first\n\nsecond", "reply", "third\n\nfourth\n\nfifth"]
+    @test length(messages) == 7
+    @test messages[1].content == "first"
+end
