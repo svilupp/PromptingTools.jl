@@ -443,6 +443,7 @@ preview(result.call.conversation)
     round_counter::Int = 0
     feedback_func::Function
     kwargs::NamedTuple = NamedTuple()
+    initial_generation_completed::Bool
 
     function AICodeFixer(aicall::AICall, templates::Vector{<:PT.UserMessage},
             num_rounds::Int,
@@ -451,7 +452,8 @@ preview(result.call.conversation)
             kwargs::NamedTuple)
         @assert num_rounds>=0 "`num_rounds` must be non-negative (provided: $num_rounds))"
         @assert !isempty(templates) "Must provide a template / user message (provided: $(length(templates)))"
-        new(aicall, templates, num_rounds, round_counter, feedback_func, kwargs)
+        new(aicall, templates, num_rounds, round_counter, feedback_func, kwargs,
+            isvalid(aicall))
     end
 end
 function AICodeFixer(aicall::AICall, templates::Vector{<:PT.UserMessage};
@@ -526,10 +528,13 @@ function run!(codefixer::AICodeFixer;
     num_rounds_ = !isnothing(num_rounds) ? (codefixer.round_counter + num_rounds) :
                   codefixer.num_rounds
 
-    # Call the aicall for the first time
-    if isnothing(call.success)
-        run!(call; verbose, run_kwargs...)
-        isvalid(call) || return codefixer
+    # A failed refinement should resume from its checkpoint without generating again.
+    if !codefixer.initial_generation_completed
+        if !isvalid(call)
+            run!(call; verbose, run_kwargs...)
+            isvalid(call) || return codefixer
+        end
+        codefixer.initial_generation_completed = true
     end
 
     # Early exit
