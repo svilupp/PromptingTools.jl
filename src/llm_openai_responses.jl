@@ -180,9 +180,9 @@ function render(schema::AbstractOpenAIResponseSchema, msg::AbstractMessage; kwar
     render(schema, [msg]; kwargs...)
 end
 
-# Render for AITemplate
+# Expand templates to messages; the operation performs the final wire render.
 function render(schema::AbstractOpenAIResponseSchema, template::AITemplate; kwargs...)
-    render(schema, render(template); kwargs...)
+    render(NoSchema(), template; kwargs...)
 end
 
 # Render for Symbol (template name)
