@@ -481,8 +481,10 @@ function AICodeFixer(aicall::AICall,
     template_rendered = if template isa AITemplate
         PT.render(aicall.schema, template)
     else
-        @assert haskey(PT.TEMPLATE_STORE, template) "Template $(template) not found in TEMPLATE_STORE"
-        PT.render(aicall.schema, AITemplate(template))
+        Base.@lock PT.TEMPLATE_REGISTRY_LOCK begin
+            @assert haskey(PT.TEMPLATE_STORE, template) "Template $(template) not found in TEMPLATE_STORE"
+            PT.render(aicall.schema, AITemplate(template))
+        end
     end
     user_messages = filter(msg -> isa(msg, PT.UserMessage), template_rendered)
     @assert length(user_messages)>0 "Template $(template) must have at least 1 user message (provided: $(length(user_messages)))"
