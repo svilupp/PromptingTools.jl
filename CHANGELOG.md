@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keep model registry deletion, alias membership, enumeration, and lookup consistent.
 - AgentTools now caps requested and admitted samples to the remaining generation budget.
 - AgentTools sample IDs are now unique within a tree, including random collisions.
+- Exhausted agent invocations now report failure before appending a new user prompt.
 
 ### Updated
 - Queue documentation previews and releases so simultaneous deployments preserve each other.

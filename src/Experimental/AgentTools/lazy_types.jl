@@ -230,6 +230,13 @@ function run!(aicall::AICallBlock;
     (; schema, conversation, config) = aicall
     (; max_calls, n_samples) = aicall.config
 
+    if config.calls >= max_calls
+        aicall.success = false
+        aicall.error = ErrorException("Maximum call budget reached (Calls: $(config.calls)/$(max_calls)).")
+        return aicall
+    end
+    aicall.error = nothing
+
     catch_errors = isnothing(catch_errors) ? config.catch_errors : catch_errors
     verbose = min(verbose, get(aicall.kwargs, :verbose, 99))
 
@@ -326,6 +333,8 @@ function (aicall::AICall)(str::AbstractString; kwargs...)
     return aicall(PT.UserMessage(str); kwargs...)
 end
 function (aicall::AICall)(msg::PT.UserMessage; kwargs...)
+    # Report this invocation's exhaustion before adding a pending turn.
+    aicall.config.calls >= aicall.config.max_calls && return run!(aicall; kwargs...)
     push!(aicall.conversation, msg)
     return run!(aicall; kwargs...)
 end
