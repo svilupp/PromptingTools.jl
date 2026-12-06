@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - AgentTools evaluation restores the active conversation even when callbacks throw.
 - Expensive retry feedback now observes the sample receiving the feedback.
 - Code fixers now checkpoint completed rounds and resume failed rounds without duplicate prompts.
+- Drain captured stdout during code evaluation so large finite output can complete without filling the pipe.
 - Code evaluation now clears stale diagnostics before validation and parsing failures.
 - Google rendering now merges complete runs of consecutive user messages.
 - Google generation now forwards explicit generation settings to GenerateContentConfig.

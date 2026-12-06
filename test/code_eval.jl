@@ -426,3 +426,5 @@ end
     @test isempty(cb.error_lines)
     @test cb.output.x == 2
 end
+
+include("regressions/large_code_stdout.jl")
