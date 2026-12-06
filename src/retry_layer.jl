@@ -259,16 +259,15 @@ function custom_retry_layer(
             return handler(req; kw...)
         end
 
-        # Check if requests are currently paused
-        paused, wait_time = is_paused()
-        if paused
-            @info "Request paused due to rate limiting. Waiting $(round(wait_time, digits=2)) seconds."
-            sleep(wait_time)
-        end
-
-        # Retry logic
         num_retries = 0
         while true
+            # Another request can extend the deadline while this task sleeps.
+            while true
+                paused, wait_time = is_paused()
+                paused || break
+                @info "Request paused due to rate limiting. Waiting $(round(wait_time, digits=2)) seconds."
+                sleep(wait_time)
+            end
             try
                 resp = handler(req; kw...)
                 return resp  # Success! Return the response
@@ -311,7 +310,6 @@ function custom_retry_layer(
                                 # Pause all requests
                                 pause_requests(delay)
                             end
-                            sleep(delay)
                         else
                             delay = custom_retry_base_delay * (2^(num_retries - 1)) + rand()
                             @warn """Status code $(status_code). Retrying in $(round(delay, digits=2)) seconds (attempt $num_retries/$custom_retry_max_retries).
