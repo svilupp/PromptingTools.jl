@@ -46,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Preserve loaded templates, metadata, and remembered paths after a failed reload.
 - Serialize template registration and lookup so concurrent successful loads retain both templates.
 - Validate complete preference transactions before changing runtime or persisted settings.
+- Clear REPL history when retention is disabled and keep it empty after restart.
 - Keep pending macro replies attached to their original conversation and reject stale, mutated, or evicted turns.
 - Preserve identity-keyed tracing metadata in pending history snapshots while still rejecting key and value edits.
 - Responses generation and extraction dry runs now render previews without constructing an HTTP request.
