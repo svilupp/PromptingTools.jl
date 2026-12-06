@@ -370,6 +370,15 @@ function _extract_handlebar_variables(vect::Vector{Dict{String, <:AbstractString
     unique([_extract_handlebar_variables(v) for d in vect for (k, v) in d if k == "text"])
 end
 
+function _context_rates(model, prompt_tokens, input_rate, output_rate)
+    resolved = get(MODEL_ALIASES, model, model)
+    if prompt_tokens > 272_000 &&
+       resolved in ("gpt-6-sol", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-luna")
+        return 2 * input_rate, 1.5 * output_rate
+    end
+    return input_rate, output_rate
+end
+
 """
     call_cost(prompt_tokens::Int, completion_tokens::Int, model::String;
         cost_of_token_prompt::Number = get(MODEL_REGISTRY,
@@ -422,8 +431,9 @@ function call_cost(prompt_tokens::Int, completion_tokens::Int, model::String;
             (; cost_of_token_prompt = 0.0)).cost_of_token_prompt,
         cost_of_token_generation::Number = get(MODEL_REGISTRY, model,
             (; cost_of_token_generation = 0.0)).cost_of_token_generation)
-    cost = prompt_tokens * cost_of_token_prompt +
-           completion_tokens * cost_of_token_generation
+    input_rate, output_rate = _context_rates(model, prompt_tokens,
+        cost_of_token_prompt, cost_of_token_generation)
+    cost = prompt_tokens * input_rate + completion_tokens * output_rate
     return cost
 end
 function call_cost(msg, model::String = "")
@@ -547,6 +557,8 @@ function call_cost_with_cache(
         cost_of_token_generation::Number = get(MODEL_REGISTRY, model,
             (; cost_of_token_generation = 0.0)).cost_of_token_generation)
     discounts = get_cache_discounts(model)
+    cost_of_token_prompt, cost_of_token_generation = _context_rates(model, input_tokens,
+        cost_of_token_prompt, cost_of_token_generation)
 
     # Regular input cost (excluding cached tokens)
     regular_input = max(0, input_tokens - cache_read)

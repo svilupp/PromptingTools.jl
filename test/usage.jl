@@ -389,6 +389,24 @@ end
     end
 end
 
+@testset "GPT-6 long-input rates" begin
+    for model in ("gpt-6-sol", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-luna", "gpt61")
+        spec = PromptingTools.MODEL_REGISTRY[model]
+        input_rate, output_rate = spec.cost_of_token_prompt, spec.cost_of_token_generation
+        read_rate = input_rate * (1 - get_cache_discounts(model).read_discount)
+        for tokens in (271_999, 272_000, 272_001)
+            input_factor, output_factor = tokens > 272_000 ? (2, 1.5) : (1, 1)
+            @test call_cost(tokens, 10, model) ≈
+                  input_factor * tokens * input_rate + output_factor * 10 * output_rate
+            @test call_cost_with_cache(tokens, 10, 1000, 0, model) ≈
+                  input_factor * ((tokens - 1000) * input_rate + 1000 * read_rate) +
+                  output_factor * 10 * output_rate
+        end
+    end
+    @test call_cost(300_000, 1, "custom"; cost_of_token_prompt = 1,
+        cost_of_token_generation = 1) == 300_001
+end
+
 @testset "extract_log_prob" begin
     @testset "With log probs" begin
         choice = Dict(
