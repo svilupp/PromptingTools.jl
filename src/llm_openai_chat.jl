@@ -668,6 +668,8 @@ function pick_tokenizer(model::AbstractString;
     return OPENAI_TOKEN_IDS
 end
 
+_direct_choice_labels(choices, token_ids) = all(Base.Fix1(haskey, token_ids), choices)
+
 """
     encode_choices(schema::OpenAISchema, choices::AbstractVector{<:AbstractString};
         model::AbstractString,
@@ -722,7 +724,7 @@ function encode_choices(schema::OpenAISchema,
         kwargs...)
     OPENAI_TOKEN_IDS = pick_tokenizer(model; token_ids_map)
     ## if all choices are in the dictionary, use the dictionary
-    if all(Base.Fix1(haskey, OPENAI_TOKEN_IDS), choices)
+    if _direct_choice_labels(choices, OPENAI_TOKEN_IDS)
         choices_prompt = ["$c for \"$c\"" for c in choices]
         logit_bias = Dict(OPENAI_TOKEN_IDS[c] => 100 for c in choices)
     elseif length(choices) <= 40
@@ -742,7 +744,7 @@ function encode_choices(schema::OpenAISchema,
         kwargs...) where {T <: Tuple{<:AbstractString, <:AbstractString}}
     OPENAI_TOKEN_IDS = pick_tokenizer(model; token_ids_map)
     ## if all choices are in the dictionary, use the dictionary
-    if all(Base.Fix1(haskey, OPENAI_TOKEN_IDS), first.(choices))
+    if _direct_choice_labels(first.(choices), OPENAI_TOKEN_IDS)
         choices_prompt = ["$c for \"$desc\"" for (c, desc) in choices]
         logit_bias = Dict(OPENAI_TOKEN_IDS[c] => 100 for (c, desc) in choices)
     elseif length(choices) <= 40
@@ -771,6 +773,7 @@ end
 function decode_choices(schema::OpenAISchema, choices, conv::AbstractVector;
         model::AbstractString,
         token_ids_map::Union{Nothing, Dict{<:AbstractString, <:Integer}} = nothing,
+        direct_labels::Union{Nothing, Bool} = nothing,
         kwargs...)
     conv_output = if length(conv) > 0 && last(conv) isa AIMessage &&
                      hasproperty(last(conv), :run_id)
@@ -779,7 +782,7 @@ function decode_choices(schema::OpenAISchema, choices, conv::AbstractVector;
         run_id = last(conv).run_id
         ## Need to re-render the conversation history if the types changed
         [if isaimessage(conv[i]) && conv[i].run_id == run_id
-             decode_choices(schema, choices, conv[i]; model, token_ids_map)
+             decode_choices(schema, choices, conv[i]; model, token_ids_map, direct_labels)
          else
              conv[i]
          end
@@ -805,20 +808,20 @@ function decode_choices(schema::OpenAISchema,
         choices::AbstractVector{<:AbstractString},
         msg::AIMessage; model::AbstractString,
         token_ids_map::Union{Nothing, Dict{<:AbstractString, <:Integer}} = nothing,
+        direct_labels::Union{Nothing, Bool} = nothing,
         kwargs...)
     OPENAI_TOKEN_IDS = pick_tokenizer(model; token_ids_map)
     text = isnothing(msg.content) ? "" : strip(msg.content)
     parsed_digit = tryparse(Int, text)
-    if !isnothing(parsed_digit) && haskey(OPENAI_TOKEN_IDS, text) &&
-       checkbounds(Bool, choices, parsed_digit)
-        ## It's encoded
-        content = choices[parsed_digit]
-    elseif haskey(OPENAI_TOKEN_IDS, text) && text in choices
-        ## if it's NOT a digit, but direct mapping (eg, true/false), no changes!
-        content = text
+    content = if !haskey(OPENAI_TOKEN_IDS, text)
+        nothing
+    elseif direct_labels !== true && !isnothing(parsed_digit) &&
+           checkbounds(Bool, choices, parsed_digit)
+        choices[parsed_digit]
+    elseif direct_labels !== false && text in choices
+        text
     else
-        ## failed decoding
-        content = nothing
+        nothing
     end
     ## create a new object with all the same fields except for content
     return AIMessage(; [f => getfield(msg, f) for f in fieldnames(typeof(msg))]..., content)
@@ -926,8 +929,9 @@ function aiclassify(prompt_schema::AbstractOpenAISchema, prompt::ALLOWED_PROMPT_
         model = model_id,
         api_kwargs,
         kwargs...)
+    direct_labels = _direct_choice_labels(decode_ids, pick_tokenizer(model_id; token_ids_map))
     return decode_choices(
-        prompt_schema, decode_ids, msg_or_conv; model = model_id, token_ids_map)
+        prompt_schema, decode_ids, msg_or_conv; model = model_id, token_ids_map, direct_labels)
 end
 
 function response_to_message(schema::AbstractOpenAISchema,

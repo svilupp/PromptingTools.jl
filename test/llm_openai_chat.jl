@@ -856,6 +856,7 @@ end
 end
 
 include("regressions/classification_choice_boundaries.jl")
+include("regressions/classification_encoding_mode.jl")
 
 @testset "decode_choices" begin
     MODEL = "gpt-4-turbo"
