@@ -52,7 +52,9 @@ _sample_message(msg) = msg
 _sample_message(msg::PT.AbstractTracerMessage) = _sample_message(PT.unwrap(msg))
 
 "Split a response batch into individual conversations, retaining supplied history even when run IDs repeat."
-function split_multi_samples(conv, history = ())
+split_multi_samples(conv) = split_multi_samples(conv, ())
+
+function split_multi_samples(conv, history)
     ## shortcircuit if the conversation is too short, has no AIMessage or has no integer sample_id
     if length(conv) <= 1 || !PT.isaimessage(last(conv)) ||
        isnothing(_sample_message(last(conv)).sample_id)
