@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - AgentTools retry exhaustion now raises the documented budget error with `throw=true`.
 - Include the pending user prompt when generating with truncated conversation memory.
 - Preserve distinct generation samples, including traced messages, when merging overlapping conversation memory.
+- Keep model registry deletion, alias membership, enumeration, and lookup consistent.
 
 ### Updated
 - Queue documentation previews and releases so simultaneous deployments preserve each other.
