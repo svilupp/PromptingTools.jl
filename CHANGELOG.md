@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Exhausted agent invocations now report failure before appending a new user prompt.
 - AgentTools evaluation restores the active conversation even when callbacks throw.
 - Expensive retry feedback now observes the sample receiving the feedback.
+- Code fixers now checkpoint completed rounds and resume failed rounds without duplicate prompts.
 
 ### Updated
 - Queue documentation previews and releases so simultaneous deployments preserve each other.

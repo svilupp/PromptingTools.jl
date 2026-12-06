@@ -527,7 +527,10 @@ function run!(codefixer::AICodeFixer;
                   codefixer.num_rounds
 
     # Call the aicall for the first time
-    isnothing(call.success) && (run!(call; verbose, run_kwargs...))
+    if isnothing(call.success)
+        run!(call; verbose, run_kwargs...)
+        isvalid(call) || return codefixer
+    end
 
     # Early exit
     num_rounds_ == 0 && return codefixer
@@ -536,17 +539,33 @@ function run!(codefixer::AICodeFixer;
     while round_counter < num_rounds_
         round_counter += 1
         verbose > 0 && @info "CodeFixing Round: $(round_counter)/$(num_rounds_)"
-        kwargs_new = feedback_func(call.conversation) # will update the feedback kwarg
-        call.kwargs = (; call.kwargs..., kwargs_new...)
-        # In the first round, add the intro message (first template)
-        msg = round_counter == 1 ? first(templates) : last(templates)
-        push!(call.conversation, msg)
-        call.conversation = truncate_conversation(call.conversation;
-            max_conversation_length)
-        ## Call LLM again for the fix
-        call = run!(call; verbose, run_kwargs...)
+        conversation_ = call.conversation
+        kwargs_ = call.kwargs
+        active_id_ = call.active_sample_id
+        try
+            kwargs_new = feedback_func(call.conversation)
+            call.kwargs = (; call.kwargs..., kwargs_new...)
+            msg = round_counter == 1 ? first(templates) : last(templates)
+            call.conversation = truncate_conversation(vcat(call.conversation, [msg]);
+                max_conversation_length)
+            call = run!(call; verbose, run_kwargs...)
+            if !isvalid(call)
+                call.conversation = conversation_
+                call.kwargs = kwargs_
+                call.active_sample_id = active_id_
+                break
+            end
+            # Commit each completed round with its resulting conversation.
+            codefixer.round_counter = round_counter
+            codefixer.call = call
+        catch
+            # A failed round is retried from its last completed checkpoint.
+            call.conversation = conversation_
+            call.kwargs = kwargs_
+            call.active_sample_id = active_id_
+            rethrow()
+        end
     end
-    codefixer.round_counter = round_counter
     codefixer.call = call
 
     return codefixer
