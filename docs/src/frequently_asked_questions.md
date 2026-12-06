@@ -384,15 +384,17 @@ Our responses are always in `AbstractMessage` types to ensure we can also handle
 
 A good use case for a typed response is when you have a complicated control flow and would like to group and handle certain outcomes differently. You can easily do it as an extra step after the response is received.
 
-Trivially, we can use `aiclassifier` for Bool statements, eg, 
+Trivially, we can use `aiclassify` for Bool statements, eg,
 ```julia
-# We can do either
-mybool = tryparse(Bool, aiclassify("Is two plus two four?")) isa Bool # true
+msg = aiclassify("Is two plus two four?")
+# Parse the message content, preserving an undecodable response as nothing.
+mybool = isnothing(msg.content) ? nothing : tryparse(Bool, msg.content)
 
-# or simply check equality
-msg = aiclassify("Is two plus two four?") # true
+# If all other outcomes should be treated as false, check equality instead.
 mybool = msg.content == "true"
 ```
+
+With the default choices, `msg.content` can be `"true"`, `"false"`, or `"unknown"`; an undecodable response has `content === nothing`. The guarded parse returns `true`, `false`, or `nothing` (`"unknown"` also parses to `nothing`).
 
 Now a more complicated example with multiple categories mapping to an enum:
 ```julia

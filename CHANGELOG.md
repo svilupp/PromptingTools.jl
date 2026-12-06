@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Support Julia 1.15 development builds and verify them in CI.
 - OpenAI-compatible embedding and image operations now reject unsupported provider schemas before sending input or credentials to OpenAI.
 - Classification now returns an undecodable value for out-of-range indices and labels outside the offered choices.
+- Correct classification examples to parse message content and distinguish unknown labels from undecodable responses.
 - Vision image attachment now accepts canonical `AbstractMessage` conversation vectors and preserves the original history.
 - Fixed `aiembed` (OpenAI-compatible and Ollama managed schemas) returning a one-column matrix instead of a vector for a single embedding on Julia 1.13, where `mapreduce(f, hcat, xs)` now calls `hcat` on a lone element.
 - AgentTools retry exhaustion now raises the documented budget error with `throw=true`.
