@@ -149,6 +149,8 @@ end
 
 include("regressions/responses_http_policy.jl")
 
+include("regressions/responses_legacy_context.jl")
+
 @testset "create_response-TestEcho" begin
     mock_response = Dict{Symbol, Any}(
         :id => "resp_test",
