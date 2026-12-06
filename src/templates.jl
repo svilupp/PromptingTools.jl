@@ -101,10 +101,12 @@ end
 ## Rendering messages from templates
 function render(schema::AbstractPromptSchema, template::AITemplate; kwargs...)
     global TEMPLATE_STORE
-    haskey(TEMPLATE_STORE, template.name) ||
-        error("Template $(template.name) not found in TEMPLATE_STORE")
-    # get template
-    return TEMPLATE_STORE[template.name] |> copy
+    Base.@lock TEMPLATE_REGISTRY_LOCK begin
+        haskey(TEMPLATE_STORE, template.name) ||
+            error("Template $(template.name) not found in TEMPLATE_STORE")
+        # get template
+        return TEMPLATE_STORE[template.name] |> copy
+    end
 end
 
 # dispatch on default schema
@@ -178,7 +180,11 @@ end
 Removes all templates from `TEMPLATE_STORE` and `TEMPLATE_METADATA`.
 """
 function remove_templates!(; store = TEMPLATE_STORE, metadata_store = TEMPLATE_METADATA)
-    (empty!(store); empty!(metadata_store); nothing)
+    Base.@lock TEMPLATE_REGISTRY_LOCK begin
+        empty!(store)
+        empty!(metadata_store)
+    end
+    return nothing
 end
 
 """
@@ -222,43 +228,45 @@ function load_templates!(dir_templates::Union{String, Nothing} = nothing;
     global TEMPLATE_PATH
     @assert isnothing(dir_templates)||isdir(dir_templates) "Invalid directory path provided! ($dir_templates)"
 
-    # If no path is provided, use the default list
-    load_paths = isnothing(dir_templates) ? TEMPLATE_PATH : [dir_templates]
-    # Stage the complete reload so a malformed file leaves the usable state intact.
-    staged_store = remove_templates ? empty(store) : copy(store)
-    staged_metadata = remove_templates ? empty(metadata_store) : copy(metadata_store)
+    Base.@lock TEMPLATE_REGISTRY_LOCK begin
+        # If no path is provided, use the default list
+        load_paths = isnothing(dir_templates) ? TEMPLATE_PATH : [dir_templates]
+        # Stage the complete reload so a malformed file leaves the usable state intact.
+        staged_store = remove_templates ? empty(store) : copy(store)
+        staged_metadata = remove_templates ? empty(metadata_store) : copy(metadata_store)
 
-    # recursively load all templates from the `load_paths`
-    for template_path in load_paths
-        for (root, dirs, files) in walkdir(template_path)
-            for file in files
-                if endswith(file, ".json") && !startswith(file, ".")
-                    template_name = Symbol(split(basename(file), ".")[begin])
-                    template, metadata_msgs = load_template(joinpath(root, file))
-                    # add to store
-                    if haskey(staged_store, template_name)
-                        @warn("Template $(template_name) already exists, overwriting!")
+        # recursively load all templates from the `load_paths`
+        for template_path in load_paths
+            for (root, dirs, files) in walkdir(template_path)
+                for file in files
+                    if endswith(file, ".json") && !startswith(file, ".")
+                        template_name = Symbol(split(basename(file), ".")[begin])
+                        template, metadata_msgs = load_template(joinpath(root, file))
+                        # add to store
+                        if haskey(staged_store, template_name)
+                            @warn("Template $(template_name) already exists, overwriting!")
+                        end
+                        staged_store[template_name] = template
+
+                        # add metadata to store
+                        metadata = build_template_metadata(
+                            template, template_name, metadata_msgs)
+                        filter!(entry -> entry.name != template_name, staged_metadata)
+                        push!(staged_metadata, metadata)
                     end
-                    staged_store[template_name] = template
-
-                    # add metadata to store
-                    metadata = build_template_metadata(
-                        template, template_name, metadata_msgs)
-                    filter!(entry -> entry.name != template_name, staged_metadata)
-                    push!(staged_metadata, metadata)
                 end
             end
         end
-    end
-    empty!(store)
-    merge!(store, staged_store)
-    empty!(metadata_store)
-    append!(metadata_store, staged_metadata)
-    if remember_path && !isnothing(dir_templates) && !(dir_templates in TEMPLATE_PATH)
-        push!(TEMPLATE_PATH, dir_templates)
-    end
+        empty!(store)
+        merge!(store, staged_store)
+        empty!(metadata_store)
+        append!(metadata_store, staged_metadata)
+        if remember_path && !isnothing(dir_templates) && !(dir_templates in TEMPLATE_PATH)
+            push!(TEMPLATE_PATH, dir_templates)
+        end
 
-    return nothing
+        return nothing
+    end
 end
 
 ## Searching for templates
@@ -315,34 +323,40 @@ function aitemplates end
 function aitemplates(query_name::Symbol;
         limit::Int = 10,
         metadata_store::Vector{AITemplateMetadata} = TEMPLATE_METADATA)
-    found_templates = filter(x -> query_name == x.name, metadata_store)
-    return first(found_templates, limit)
+    Base.@lock TEMPLATE_REGISTRY_LOCK begin
+        found_templates = filter(x -> query_name == x.name, metadata_store)
+        return first(found_templates, limit)
+    end
 end
 "Find the top-`limit` templates whose `name` or `description` fields partially match the `query_key::String` in `TEMPLATE_METADATA`."
 function aitemplates(query_key::AbstractString;
         limit::Int = 10,
         metadata_store::Vector{AITemplateMetadata} = TEMPLATE_METADATA)
-    query_str = lowercase(query_key)
-    found_templates = filter(
-        x -> occursin(query_str, lowercase(string(x.name))) ||
-             occursin(query_str, lowercase(string(x.description))),
-        metadata_store)
-    return first(found_templates, limit)
+    Base.@lock TEMPLATE_REGISTRY_LOCK begin
+        query_str = lowercase(query_key)
+        found_templates = filter(
+            x -> occursin(query_str, lowercase(string(x.name))) ||
+                 occursin(query_str, lowercase(string(x.description))),
+            metadata_store)
+        return first(found_templates, limit)
+    end
 end
 "Find the top-`limit` templates where provided `query_key::Regex` matches either of `name`, `description` or previews or User or System messages in `TEMPLATE_METADATA`."
 function aitemplates(query_key::Regex;
         limit::Int = 10,
         metadata_store::Vector{AITemplateMetadata} = TEMPLATE_METADATA)
-    found_templates = filter(
-        x -> occursin(query_key,
-                 string(x.name)) ||
-             occursin(query_key,
-                 x.description) ||
-             occursin(query_key,
-                 x.system_preview) ||
-             occursin(query_key, x.user_preview),
-        metadata_store)
-    return first(found_templates, limit)
+    Base.@lock TEMPLATE_REGISTRY_LOCK begin
+        found_templates = filter(
+            x -> occursin(query_key,
+                     string(x.name)) ||
+                 occursin(query_key,
+                     x.description) ||
+                 occursin(query_key,
+                     x.system_preview) ||
+                 occursin(query_key, x.user_preview),
+            metadata_store)
+        return first(found_templates, limit)
+    end
 end
 
 ## Dispatch for AI templates (unpacks the messages)
@@ -516,17 +530,19 @@ function create_template(
     ## Should it be loaded as well?
     if !isnothing(load_as)
         template_name = Symbol(load_as)
-        ## add to store
-        if haskey(TEMPLATE_STORE, template_name)
-            @warn("Template $(template_name) already exists, overwriting!")
-            ## remove from metadata to avoid duplicates
-            filter!(x -> x.name != template_name, TEMPLATE_METADATA)
+        Base.@lock TEMPLATE_REGISTRY_LOCK begin
+            ## add to store
+            if haskey(TEMPLATE_STORE, template_name)
+                @warn("Template $(template_name) already exists, overwriting!")
+                ## remove from metadata to avoid duplicates
+                filter!(x -> x.name != template_name, TEMPLATE_METADATA)
+            end
+            TEMPLATE_STORE[template_name] = template
+            ## prepare the metadata
+            metadata = build_template_metadata(
+                template, template_name)
+            push!(TEMPLATE_METADATA, metadata)
         end
-        TEMPLATE_STORE[template_name] = template
-        ## prepare the metadata
-        metadata = build_template_metadata(
-            template, template_name)
-        push!(TEMPLATE_METADATA, metadata)
     end
 
     return template

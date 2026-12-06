@@ -243,10 +243,11 @@ function run!(aicall::AICallBlock;
     ## Locate the parent node in samples node, if it's the first call, we'll fall back to `aicall.samples` itself
     parent_node = find_node(aicall.samples, aicall.active_sample_id) |>
                   x -> isnothing(x) ? aicall.samples : x
+    initial_call = isempty(aicall.samples.children)
     ## Obtain the new API kwargs (if we need to tweak parameters)
-    new_api_kwargs = merge(get(aicall.kwargs, :api_kwargs, NamedTuple()),
-        get(kwargs, :api_kwargs, NamedTuple()),
-        (; temperature = aicall.config.temperature))
+    new_api_kwargs = merge((; temperature = aicall.config.temperature),
+        get(aicall.kwargs, :api_kwargs, NamedTuple()),
+        get(kwargs, :api_kwargs, NamedTuple()))
     ## Collect n_samples in a loop
     ## if API supports it, you can speed it up via `api_kwargs=(; n= n_samples)` to generate them at once
     samples_collected = 0
@@ -297,6 +298,11 @@ function run!(aicall::AICallBlock;
             end
             aicall.success = true
         catch e
+            # Before any sample exists, the root is the only retry candidate.
+            # Retain the actual pending input instead of retrying an empty root.
+            if isempty(aicall.samples.children)
+                aicall.samples.data = copy(conversation)
+            end
             verbose > 0 && @info "Error detected and caught in AICall"
             aicall.success = false
             aicall.error = e
@@ -314,7 +320,8 @@ function run!(aicall::AICallBlock;
         aicall.kwargs = remove_used_kwargs(aicall.kwargs, aicall.conversation)
         ## If first sample (parent == root node), 
         ## make sure that root node sample has a conversation to retry from
-        if current_node.parent.id == aicall.samples.id && isempty(aicall.samples.data)
+        if current_node.parent.id == aicall.samples.id &&
+           (initial_call || isempty(aicall.samples.data))
             aicall.samples.data = copy(aicall.conversation)
             pop!(aicall.samples.data)  # remove the last AI message
         end
@@ -478,8 +485,10 @@ function AICodeFixer(aicall::AICall,
     template_rendered = if template isa AITemplate
         PT.render(aicall.schema, template)
     else
-        @assert haskey(PT.TEMPLATE_STORE, template) "Template $(template) not found in TEMPLATE_STORE"
-        PT.render(aicall.schema, AITemplate(template))
+        Base.@lock PT.TEMPLATE_REGISTRY_LOCK begin
+            @assert haskey(PT.TEMPLATE_STORE, template) "Template $(template) not found in TEMPLATE_STORE"
+            PT.render(aicall.schema, AITemplate(template))
+        end
     end
     user_messages = filter(msg -> isa(msg, PT.UserMessage), template_rendered)
     @assert length(user_messages)>0 "Template $(template) must have at least 1 user message (provided: $(length(user_messages)))"
