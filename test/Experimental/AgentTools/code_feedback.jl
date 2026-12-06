@@ -264,3 +264,5 @@ end
     @test extract_test_counts(test_summary4) ==
           Dict("pass" => 2, "broken" => 1, "fail" => 1, "error" => 1, "total" => 5)
 end
+
+include("regressions/unicode_feedback.jl")
