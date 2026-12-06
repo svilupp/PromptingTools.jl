@@ -162,8 +162,22 @@ function parse_time_string(time_str::AbstractString)::Union{Float64, Nothing}
     if ms_match === nothing && m_match === nothing && s_match === nothing
         return nothing  # No valid time components found, return nothing
     else
-        return total_seconds  # Return the total seconds, even if it's 0.0
+        return isempty(strip(remaining)) ? total_seconds : nothing
     end
+end
+
+# RFC 9110 section 5.6.7 requires recipients to accept all three HTTP date formats.
+function _retry_deadline(value, now_utc)
+    if endswith(value, " GMT")
+        text = chop(value; tail = 4)
+        deadline = tryparse(DateTime, text, Dates.RFC1123Format)
+        isnothing(deadline) || return deadline
+        short = tryparse(DateTime, text, dateformat"E, dd-u-yy HH:MM:SS")
+        isnothing(short) && return nothing
+        deadline = short + Year(100 * div(year(now_utc) + 50, 100))
+        return deadline > now_utc + Year(50) ? deadline - Year(100) : deadline
+    end
+    tryparse(DateTime, join(split(value), " "), dateformat"e u d HH:MM:SS yyyy")
 end
 
 """
@@ -173,47 +187,41 @@ Extracts the retry-after time in seconds from the headers.
 
 It checks for the following headers in order of priority:
 1. `retry-after-ms` (milliseconds)
-2.  `retry-after` (seconds)
+2.  `retry-after` (seconds or an HTTP date)
 3.  `X-Ratelimit-Reset` (seconds)
 4.  `x-ratelimit-reset-requests` (seconds/minutes/both)
 5.  `x-ratelimit-reset-tokens` (seconds/minutes/both)
 
 Returns the retry-after time in seconds as a Float64, or `nothing` if no such header is found.
 """
-function extract_retry_after(headers::Dict{String, String})::Union{Float64, Nothing}
-    if haskey(headers, "retry-after-ms")
-        return parse(Float64, headers["retry-after-ms"]) / 1000.0
-    elseif haskey(headers, "retry-after")
-        return parse(Float64, headers["retry-after"])
-    elseif haskey(headers, "X-Ratelimit-Reset")
-        return parse(Float64, headers["X-Ratelimit-Reset"])
-    else
-        # Check for the rate limit headers and parse them
-        reset_times = Float64[]
-        for header in ["x-ratelimit-reset-requests", "x-ratelimit-reset-tokens"]
-            if haskey(headers, header)
-                value = headers[header]
-                if occursin(r"[sm]", value)
-                    time = parse_time_string(value)
-                    if !isnothing(time)
-                        push!(reset_times, time)
-                    end
-                elseif all(isdigit, value)
-                    time = tryparse(Float64, value)
-                    if !isnothing(time)
-                        push!(reset_times, time)
-                    end
-                end
-            end
-        end
-
-        # Return the minimum reset time if any
-        if !isempty(reset_times)
-            return minimum(reset_times)
-        else
-            return nothing
+function extract_retry_after(headers::AbstractDict; now_utc = now(UTC))::Union{
+        Float64, Nothing}
+    normalized = Dict(lowercase(k) => strip(v) for (k, v) in headers)
+    max_delay = Dates.value(typemax(DateTime) - now_utc) / 1000
+    for (header, scale) in (("retry-after-ms", 0.001), ("retry-after", 1.0),
+        ("x-ratelimit-reset", 1.0))
+        haskey(normalized, header) || continue
+        value = normalized[header]
+        seconds = tryparse(Float64, value)
+        if !isnothing(seconds) && 0 <= seconds * scale < max_delay
+            return seconds * scale
+        elseif header == "retry-after"
+            deadline = _retry_deadline(value, now_utc)
+            isnothing(deadline) || return max(0.0, Dates.value(deadline - now_utc) / 1000)
         end
     end
+
+    reset_times = Float64[]
+    for header in ("x-ratelimit-reset-requests", "x-ratelimit-reset-tokens")
+        haskey(normalized, header) || continue
+        value = normalized[header]
+        seconds = tryparse(Float64, value)
+        isnothing(seconds) && (seconds = parse_time_string(value))
+        if !isnothing(seconds) && 0 <= seconds < max_delay
+            push!(reset_times, seconds)
+        end
+    end
+    isempty(reset_times) ? nothing : minimum(reset_times)
 end
 
 """
@@ -292,7 +300,7 @@ function custom_retry_layer(
                             # Try to extract the delay from the headers
                             retry_after = extract_retry_after(Dict(string(k) => string(v)
                             for (k, v) in e.response.headers))
-                            if !isnothing(retry_after) && retry_after > 0
+                            if !isnothing(retry_after)
                                 delay = retry_after
                                 @warn """
                                     Rate limit hit (429). Pausing all requests for $(round(delay, digits=2)) seconds (attempt $num_retries/$custom_retry_max_retries) from headers.

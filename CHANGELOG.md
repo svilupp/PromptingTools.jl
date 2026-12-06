@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Responses generation and extraction now use the effective package OpenAI credential, while preserving explicit-key precedence.
 - Recheck a shared HTTP cooldown before every attempt when another request extends the pause.
 - Honor per-request retry options supplied through HTTP and provider calls.
+- Handle mixed-case rate-limit headers, HTTP dates, and malformed retry hints.
 
 ### Updated
 - Queue documentation previews and releases so simultaneous deployments preserve each other.
