@@ -228,6 +228,24 @@ end
     @test unwrap(msg) isa DataMessage
 end
 
+@testset "Embedding trace options reach nested tracers and the selected file" begin
+    mktempdir() do dir
+        schema = PT.TestEchoOpenAISchema(;
+            response = Dict(:data => [
+            Dict(:embedding => [0.2, 0.5])]))
+        path = joinpath(dir, "selected.json")
+        result = aiembed(PT.SaverSchema(PT.TracerSchema(schema)), "document";
+            tracer_kwargs = (; log_file_path = path, thread_id = :explicit,
+                meta = Dict(:marker => "caller")), verbose = false)
+        @test result.content == [0.2, 0.5]
+        @test result.thread_id == :explicit
+        @test PT.meta(result)[:marker] == "caller"
+        @test isfile(path)
+        saved = only(JSON3.read(read(path, String)))
+        @test saved.meta.marker == "caller"
+    end
+end
+
 @testset "aiclassify-Tracer" begin
     # corresponds to OpenAI API v1
     response = Dict(

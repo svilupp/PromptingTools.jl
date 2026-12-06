@@ -30,6 +30,11 @@ function render(tracer_schema::AbstractTracerSchema,
     return conv
 end
 
+function _tracer_call_kwargs(schema, model, tracer_kwargs, kwargs)
+    options = isempty(model) ? (; kwargs...) : (; model, kwargs...)
+    return schema isa AbstractTracerSchema ? (; options..., tracer_kwargs) : options
+end
+
 """
     initialize_tracer(
         tracer_schema::AbstractTracerSchema; model = "", tracer_kwargs = NamedTuple(),
@@ -224,9 +229,9 @@ function aigenerate(tracer_schema::AbstractTracerSchema, prompt::ALLOWED_PROMPT_
         tracer_kwargs = NamedTuple(), model = "", return_all::Bool = false, kwargs...)
     tracer = initialize_tracer(tracer_schema; model, tracer_kwargs, prompt, kwargs...)
     # Force to return all convo and then subset as necessary
-    merged_kwargs = isempty(model) ? kwargs : (; model, kwargs...) # to not override default model for each schema if not provided
+    merged_kwargs = _tracer_call_kwargs(tracer_schema.schema, model, tracer_kwargs, kwargs)
     msg_or_conv = aigenerate(
-        tracer_schema.schema, prompt; tracer_kwargs, return_all = true, merged_kwargs...)
+        tracer_schema.schema, prompt; return_all = true, merged_kwargs...)
     output = finalize_tracer(
         tracer_schema, tracer, msg_or_conv; model, tracer_kwargs, kwargs...)
     return _tracer_output(output, return_all, get(kwargs, :dry_run, false))
@@ -247,12 +252,12 @@ Logic:
 function aiembed(tracer_schema::AbstractTracerSchema,
         doc_or_docs::Union{AbstractString, AbstractVector{<:AbstractString}}, postprocess::Function = identity;
         tracer_kwargs = NamedTuple(), model = "", kwargs...)
-    tracer = initialize_tracer(tracer_schema; model, tracer_kwargs..., kwargs...)
-    merged_kwargs = isempty(model) ? kwargs : (; model, kwargs...) # to not override default model for each schema if not provided
+    tracer = initialize_tracer(tracer_schema; model, tracer_kwargs, kwargs...)
+    merged_kwargs = _tracer_call_kwargs(tracer_schema.schema, model, tracer_kwargs, kwargs)
     embed_or_conv = aiembed(
         tracer_schema.schema, doc_or_docs, postprocess; merged_kwargs...)
     return finalize_tracer(
-        tracer_schema, tracer, embed_or_conv; model, tracer_kwargs..., kwargs...)
+        tracer_schema, tracer, embed_or_conv; model, tracer_kwargs, kwargs...)
 end
 
 """
@@ -268,11 +273,11 @@ Logic:
 """
 function aiclassify(tracer_schema::AbstractTracerSchema, prompt::ALLOWED_PROMPT_TYPE;
         tracer_kwargs = NamedTuple(), model = "", kwargs...)
-    tracer = initialize_tracer(tracer_schema; model, prompt, tracer_kwargs..., kwargs...)
-    merged_kwargs = isempty(model) ? kwargs : (; model, kwargs...) # to not override default model for each schema if not provided
+    tracer = initialize_tracer(tracer_schema; model, prompt, tracer_kwargs, kwargs...)
+    merged_kwargs = _tracer_call_kwargs(tracer_schema.schema, model, tracer_kwargs, kwargs)
     classify_or_conv = aiclassify(tracer_schema.schema, prompt; merged_kwargs...)
     return finalize_tracer(
-        tracer_schema, tracer, classify_or_conv; model, tracer_kwargs..., kwargs...)
+        tracer_schema, tracer, classify_or_conv; model, tracer_kwargs, kwargs...)
 end
 
 """
@@ -288,13 +293,13 @@ Logic:
 """
 function aiextract(tracer_schema::AbstractTracerSchema, prompt::ALLOWED_PROMPT_TYPE;
         tracer_kwargs = NamedTuple(), model = "", return_all::Bool = false, kwargs...)
-    tracer = initialize_tracer(tracer_schema; model, prompt, tracer_kwargs..., kwargs...)
+    tracer = initialize_tracer(tracer_schema; model, prompt, tracer_kwargs, kwargs...)
     # Force to return all convo and then subset as necessary
-    merged_kwargs = isempty(model) ? kwargs : (; model, kwargs...) # to not override default model for each schema if not provided
+    merged_kwargs = _tracer_call_kwargs(tracer_schema.schema, model, tracer_kwargs, kwargs)
     extract_or_conv = aiextract(
         tracer_schema.schema, prompt; return_all = true, merged_kwargs...)
     output = finalize_tracer(
-        tracer_schema, tracer, extract_or_conv; model, tracer_kwargs..., kwargs...)
+        tracer_schema, tracer, extract_or_conv; model, tracer_kwargs, kwargs...)
     return _tracer_output(output, return_all, get(kwargs, :dry_run, false))
 end
 
@@ -311,13 +316,13 @@ Logic:
 """
 function aitools(tracer_schema::AbstractTracerSchema, prompt::ALLOWED_PROMPT_TYPE;
         tracer_kwargs = NamedTuple(), model = "", return_all::Bool = false, kwargs...)
-    tracer = initialize_tracer(tracer_schema; model, prompt, tracer_kwargs..., kwargs...)
+    tracer = initialize_tracer(tracer_schema; model, prompt, tracer_kwargs, kwargs...)
     # Force to return all convo and then subset as necessary
-    merged_kwargs = isempty(model) ? kwargs : (; model, kwargs...) # to not override default model for each schema if not provided
+    merged_kwargs = _tracer_call_kwargs(tracer_schema.schema, model, tracer_kwargs, kwargs)
     extract_or_conv = aitools(
         tracer_schema.schema, prompt; return_all = true, merged_kwargs...)
     output = finalize_tracer(
-        tracer_schema, tracer, extract_or_conv; model, tracer_kwargs..., kwargs...)
+        tracer_schema, tracer, extract_or_conv; model, tracer_kwargs, kwargs...)
     return _tracer_output(output, return_all, get(kwargs, :dry_run, false))
 end
 
@@ -334,13 +339,13 @@ Logic:
 """
 function aiscan(tracer_schema::AbstractTracerSchema, prompt::ALLOWED_PROMPT_TYPE;
         tracer_kwargs = NamedTuple(), model = "", return_all::Bool = false, kwargs...)
-    tracer = initialize_tracer(tracer_schema; model, prompt, tracer_kwargs..., kwargs...)
+    tracer = initialize_tracer(tracer_schema; model, prompt, tracer_kwargs, kwargs...)
     # Force to return all convo and then subset as necessary
-    merged_kwargs = isempty(model) ? kwargs : (; model, kwargs...) # to not override default model for each schema if not provided
+    merged_kwargs = _tracer_call_kwargs(tracer_schema.schema, model, tracer_kwargs, kwargs)
     scan_or_conv = aiscan(
         tracer_schema.schema, prompt; return_all = true, merged_kwargs...)
     output = finalize_tracer(
-        tracer_schema, tracer, scan_or_conv; model, tracer_kwargs..., kwargs...)
+        tracer_schema, tracer, scan_or_conv; model, tracer_kwargs, kwargs...)
     return _tracer_output(output, return_all, get(kwargs, :dry_run, false))
 end
 
@@ -357,12 +362,12 @@ Logic:
 """
 function aiimage(tracer_schema::AbstractTracerSchema, prompt::ALLOWED_PROMPT_TYPE;
         tracer_kwargs = NamedTuple(), model = "", return_all::Bool = false, kwargs...)
-    tracer = initialize_tracer(tracer_schema; model, prompt, tracer_kwargs..., kwargs...)
+    tracer = initialize_tracer(tracer_schema; model, prompt, tracer_kwargs, kwargs...)
     # Force to return all convo and then subset as necessary
-    merged_kwargs = isempty(model) ? kwargs : (; model, kwargs...) # to not override default model for each schema if not provided
+    merged_kwargs = _tracer_call_kwargs(tracer_schema.schema, model, tracer_kwargs, kwargs)
     image_or_conv = aiimage(
         tracer_schema.schema, prompt; return_all = true, merged_kwargs...)
     output = finalize_tracer(
-        tracer_schema, tracer, image_or_conv; model, tracer_kwargs..., kwargs...)
+        tracer_schema, tracer, image_or_conv; model, tracer_kwargs, kwargs...)
     return _tracer_output(output, return_all, get(kwargs, :dry_run, false))
 end
