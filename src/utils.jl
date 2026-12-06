@@ -547,7 +547,9 @@ const CACHE_DISCOUNTS = Dict{
 Calculate cost with cache discounts applied.
 
 Cache read tokens are charged at `(1 - read_discount) * prompt_cost`.
-Cache write tokens are charged at `(1 + write_premium) * prompt_cost`.
+Cache write tokens are charged at `(1 + write_premium) * prompt_cost` by default.
+For Anthropic this is the five-minute rate. Pass the one-hour subset of the aggregate
+cache writes as `cache_write_1h` to charge those tokens at twice the base input rate.
 
 # Arguments
 - `input_tokens::Int`: Regular input tokens (total, including cache-hit tokens)
@@ -566,6 +568,7 @@ function call_cost_with_cache(
         input_tokens::Int, output_tokens::Int,
         cache_read::Int, cache_write::Int,
         model::String;
+        cache_write_1h::Int = 0,
         cost_of_token_prompt::Number = get(MODEL_REGISTRY, model,
             (; cost_of_token_prompt = 0.0)).cost_of_token_prompt,
         cost_of_token_generation::Number = get(MODEL_REGISTRY, model,
@@ -581,8 +584,10 @@ function call_cost_with_cache(
     # Cache read: discounted rate
     cache_read_cost = cache_read * cost_of_token_prompt * (1.0 - discounts.read_discount)
 
-    # Cache write: premium rate (Anthropic charges extra for cache writes)
-    cache_write_cost = cache_write * cost_of_token_prompt * (1.0 + discounts.write_premium)
+    # Cache writes are partitioned by TTL, with aggregate-only writes using the default premium.
+    cache_write_cost = (cache_write - cache_write_1h) *
+                       cost_of_token_prompt * (1.0 + discounts.write_premium)
+    cache_write_1h > 0 && (cache_write_cost += cache_write_1h * cost_of_token_prompt * 2)
 
     # Output cost (unchanged)
     output_cost = output_tokens * cost_of_token_generation
@@ -605,7 +610,9 @@ function call_cost(usage::TokenUsage)
     call_cost_with_cache(
         _usage_cost_input_tokens(usage), usage.output_tokens,
         usage.cache_read_tokens, usage.cache_write_tokens,
-        usage.model_id
+        usage.model_id;
+        cache_write_1h = _anthropic_cache_write_1h(
+            get(usage.extras, :raw_usage, nothing), usage.cache_write_tokens)
     )
 end
 
