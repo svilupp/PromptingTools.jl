@@ -153,7 +153,7 @@ Quick fix: just provide kwarg `api_key` with your key to the `aigenerate` functi
 
 This error is thrown when the OpenAI API key is not available in 1) local preferences or 2) environment variables (`ENV["OPENAI_API_KEY"]`).
 
-First, check if you can access the key by running `ENV["OPENAI_API_KEY"]` in the Julia REPL. If it returns `nothing`, the key is not set.
+First, check if you can access the key by running `get(ENV, "OPENAI_API_KEY", nothing)` in the Julia REPL. If it returns `nothing`, the key is not set.
 
 If the key is set, but you still get the error, there was a rare bug in earlier versions where if you first precompiled PromptingTools without the API key, it would remember it and "compile away" the `get(ENV,...)` function call. If you're experiencing this bug on the latest version of PromptingTools, please open an issue on GitHub.
 
@@ -258,8 +258,8 @@ ENV["OPENAI_API_KEY"] = "your-api-key"
 ```
 
 As a one-off, you can: 
-- set it in the terminal before launching Julia: `export OPENAI_API_KEY = <your key>`
-- set it in your `setup.jl` (make sure not to commit it to GitHub!)
+- set it in the terminal before launching Julia: `export OPENAI_API_KEY="your-api-key"`
+- set it in your `startup.jl` (make sure not to commit it to GitHub!)
 
 Make sure to start Julia from the same terminal window where you set the variable.
 Easy check in Julia, run `ENV["OPENAI_API_KEY"]` and you should see your key!
@@ -384,15 +384,17 @@ Our responses are always in `AbstractMessage` types to ensure we can also handle
 
 A good use case for a typed response is when you have a complicated control flow and would like to group and handle certain outcomes differently. You can easily do it as an extra step after the response is received.
 
-Trivially, we can use `aiclassifier` for Bool statements, eg, 
+Trivially, we can use `aiclassify` for Bool statements, eg,
 ```julia
-# We can do either
-mybool = tryparse(Bool, aiclassify("Is two plus two four?")) isa Bool # true
+msg = aiclassify("Is two plus two four?")
+# Parse the message content, preserving an undecodable response as nothing.
+mybool = isnothing(msg.content) ? nothing : tryparse(Bool, msg.content)
 
-# or simply check equality
-msg = aiclassify("Is two plus two four?") # true
+# If all other outcomes should be treated as false, check equality instead.
 mybool = msg.content == "true"
 ```
+
+With the default choices, `msg.content` can be `"true"`, `"false"`, or `"unknown"`; an undecodable response has `content === nothing`. The guarded parse returns `true`, `false`, or `nothing` (`"unknown"` also parses to `nothing`).
 
 Now a more complicated example with multiple categories mapping to an enum:
 ```julia

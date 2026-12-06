@@ -7,6 +7,7 @@ using PromptingTools: TokenUsage, total_tokens, extract_usage, call_cost_with_ca
                       GoogleOpenAISchema, OpenAIResponseSchema
 
 include("regressions/nullable_provider_totals.jl")
+include("regressions/usage_alias_totals.jl")
 include("regressions/anthropic_usage_cost_aggregation.jl")
 
 @testset "Anthropic bills ordinary inputs, cache reads and writes independently" begin
