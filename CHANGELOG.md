@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Validate complete preference transactions before changing runtime or persisted settings.
 - Keep pending macro replies attached to their original conversation and reject stale, mutated, or evicted turns.
 - Responses generation and extraction dry runs now render previews without constructing an HTTP request.
+- Preserve the selected return shape when a tracing wrapper renders a dry run.
 - Responses requests now preserve role-ordered local user and assistant history instead of sending only the last user turn.
 - Responses generation, extraction, and streaming now honor caller-supplied HTTP retry and timeout options.
 - Named templates now expand to messages before Responses generation and extraction render the request.

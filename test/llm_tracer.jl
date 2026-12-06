@@ -204,6 +204,18 @@ end
     isfile(fn) && rm(fn)
 end
 
+@testset "Traced Responses dry runs preserve the requested return shape" begin
+    schema = PT.TestEchoOpenAIResponseSchema()
+    prompt = PT.AbstractMessage[PT.SystemMessage("system instruction"), PT.UserMessage("question")]
+    for tracer in (PT.TracerSchema(schema), PT.SaverSchema(schema))
+        @test isnothing(aigenerate(tracer, prompt; dry_run = true))
+        @test aigenerate(tracer, prompt; dry_run = true, return_all = true) ==
+              aigenerate(schema, prompt; dry_run = true, return_all = true)
+        @test isnothing(aiextract(tracer, prompt; return_type = Int, dry_run = true))
+    end
+    @test isnothing(schema.inputs)
+end
+
 @testset "aiembed-Tracer" begin
     # corresponds to OpenAI API v1
     response1 = Dict(:data => [Dict(:embedding => ones(128))],
