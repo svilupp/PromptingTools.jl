@@ -416,3 +416,33 @@ end
     @test istracermessage(last(conv))
     @test unwrap(last(conv)) isa DataMessage
 end
+
+@testset "SaverSchema preserves simultaneous independent calls" begin
+    mktempdir() do dir
+        schema = SaverSchema(TestEchoOpenAISchema(;
+            response = Dict(
+            :choices => [Dict(:message => Dict(:content => "reply"))])))
+        # All requests share the default system prompt and finish in one batch.
+        tasks = [Threads.@spawn aigenerate(schema, "unique question $i";
+                     tracer_kwargs = (; log_dir = dir), verbose = false) for i in 1:32]
+        foreach(fetch, tasks)
+        files = readdir(dir; join = true)
+        @test length(files) == 32
+        @test all(endswith(file, ".json") for file in files)
+        stored = [PT.load_conversation(file) for file in files]
+        @test Set(m.content for conv in stored for m in conv if PT.isusermessage(m)) ==
+              Set("unique question $i" for i in 1:32)
+        @test all(last(conv).content == "reply" for conv in stored)
+        # Explicit caller paths continue to support deliberate replacement.
+        path = joinpath(dir, "explicit.json")
+        for question in ("first", "replacement")
+            aigenerate(schema, question; tracer_kwargs = (; log_file_path = path),
+                verbose = false)
+        end
+        @test only(filter(PT.isusermessage, PT.load_conversation(path))).content ==
+              "replacement"
+        @test length(readdir(dir)) == 33
+    end
+end
+
+include("regressions/saver_filename_failures.jl")
