@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Responses requests now preserve role-ordered local user and assistant history instead of sending only the last user turn.
 - Responses generation, extraction, and streaming now honor caller-supplied HTTP retry and timeout options.
 - Named templates now expand to messages before Responses generation and extraction render the request.
+- Responses streaming now preserves incomplete and failed terminal status, usage, and metadata while retaining streamed text.
 
 ### Updated
 - Queue documentation previews and releases so simultaneous deployments preserve each other.
