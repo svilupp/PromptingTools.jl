@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Code evaluation now clears stale diagnostics before validation and parsing failures.
 - Truncate code-fixer feedback on character boundaries, including captured Unicode output.
 - Google rendering now merges complete runs of consecutive user messages.
+- Update the Google tutorial and native API reference for explicit schema selection, system instructions, and provider token counts.
 - Google generation now forwards explicit generation settings to GenerateContentConfig.
 - Keep the Google missing-key test local when a developer has configured credentials.
 - Save each automatically named conversation to a unique, exclusively created file.

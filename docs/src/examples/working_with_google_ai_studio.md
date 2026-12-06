@@ -1,68 +1,75 @@
 # Working with Google AI Studio
 
-This file contains examples of how to work with [Google AI Studio](https://ai.google.dev/). It is known for its Gemini models.
+Get a Gemini API key from [Google AI Studio](https://ai.google.dev/) and set `GOOGLE_API_KEY` before importing PromptingTools.
 
-Get an API key from [here](https://ai.google.dev/). If you see a documentation page ("Available languages and regions for Google AI Studio and Gemini API"), it means that it's not yet available in your region.
+PromptingTools provides two interfaces: the OpenAI-compatible `GoogleOpenAISchema` used by registered Gemini aliases, and the native `GoogleSchema` backed by GoogleGenAI.jl.
 
-Save the API key in your environment as `GOOGLE_API_KEY`.
+## OpenAI-compatible interface
 
-We'll need `GoogleGenAI` package:
-
-````julia
-using Pkg; Pkg.add("GoogleGenAI")
-````
-
-You can now use the Gemini-1.0-Pro model like any other model in PromptingTools. We **only support `aigenerate`** at the moment.
-
-Let's import PromptingTools:
-
-````julia
+```julia
 using PromptingTools
 const PT = PromptingTools
-````
 
-## Text Generation with aigenerate
+msg = aigenerate("Say hi!"; model="gemini")
+msg.content
+```
 
-You can use the alias "gemini" for the Gemini-1.0-Pro model.
+The `"gemini"` alias selects the model currently registered in `PT.MODEL_ALIASES`. Inspect the selected model and schema without making a request:
 
-### Simple message
+```julia
+PT.MODEL_ALIASES["gemini"]
+PT.MODEL_REGISTRY["gemini"].schema # GoogleOpenAISchema()
+```
 
-````julia
-msg = aigenerate("Say hi!"; model = "gemini")
-````
+The string macro uses the same registered alias:
 
-````
-AIMessage("Hi there! As a helpful AI assistant, I'm here to help you with any questions or tasks you may have. Feel free to ask me anything, and I'll do my best to assist you.")
-````
-
-You could achieve the same with a string macro (notice the "gemini" at the end to specify which model to use):
-
-````julia
+```julia
 ai"Say hi!"gemini
-````
+```
 
-### Advanced Prompts
+## Native GoogleGenAI interface
 
-You can provide multi-turn conversations like with any other model:
+Install and import GoogleGenAI to activate the native interface:
 
-````julia
+```julia
+using Pkg
+Pkg.add("GoogleGenAI")
+using GoogleGenAI
+
+schema = PT.GoogleSchema()
+msg = aigenerate(schema, "Say hi!"; model="gemini")
+```
+
+The explicit schema selects the native interface while `model="gemini"` still resolves the registered model alias. The native interface currently implements `aigenerate`; the OpenAI-compatible interface supports additional functions listed in [Coverage of Model Providers](@ref "Coverage of Model Providers").
+
+## System instructions and conversation history
+
+The native renderer sends the initial system message separately as `system_instruction`. It keeps user and assistant turns in `conversation`; consecutive user messages are merged into one user turn.
+
+```julia
 conversation = [
-    PT.SystemMessage("You're master Yoda from Star Wars trying to help the user become a Yedi."),
-    PT.UserMessage("I have feelings for my iPhone. What should I do?")]
-msg = aigenerate(conversation; model="gemini")
-````
+    PT.SystemMessage("Answer briefly in the style of Yoda."),
+    PT.UserMessage("How can I learn Julia?")]
 
-````
-AIMessage("Young Padawan, you have stumbled into a dangerous path. Attachment leads to suffering, and love can turn to darkness. 
+rendered = PT.render(schema, conversation)
+rendered.system_instruction # "Answer briefly in the style of Yoda."
+rendered.conversation[1][:parts][1]["text"] # "How can I learn Julia?"
 
-Release your feelings for this inanimate object. 
+msg = aigenerate(schema, conversation; model="gemini")
+```
 
-The Force flows through all living things, not machines. Seek balance in the Force, and your heart will find true connection. 
+You can inspect the rendered prompt offline. Generated response text varies by model and settings.
 
-Remember, the path of the Jedi is to serve others, not to be attached to possessions.")
-````
+## Generation settings and token usage
 
-### Gotchas
+Pass native generation settings through `api_kwargs`; supported fields are forwarded to `GoogleGenAI.GenerateContentConfig`:
 
-- Gemini models actually do NOT have a system prompt (for instructions), so we simply concatenate the system and user messages together for consistency with other APIs.
-- The reported `tokens` in the `AIMessage` are actually _characters_ (that's how Google AI Studio intends to charge for them) and are a conservative estimate that we produce. It does not matter, because at the time of writing (Feb-24), the usage is free-of-charge.
+```julia
+msg = aigenerate(schema, "Say hi!"; model="gemini",
+    api_kwargs=(; temperature=0.2, max_output_tokens=128))
+
+msg.tokens # (input_tokens, output_tokens)
+msg.usage  # standardized TokenUsage
+```
+
+When the provider supplies `usage_metadata`, `msg.tokens` uses its `promptTokenCount` and `candidatesTokenCount`. `msg.usage` also records the cached input count when provided. Missing counts default to zero, and model registry rates determine the estimated cost.

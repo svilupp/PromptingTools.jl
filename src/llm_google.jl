@@ -186,22 +186,23 @@ end
 
 Generate an AI response based on a given prompt using the Google Gemini API. Get the API key [here](https://ai.google.dev/).
 
-Note: 
-- There is no "cost" reported as of February 2024, as all access seems to be free-of-charge. See the details [here](https://ai.google.dev/pricing).
-- `tokens` in the returned AIMessage are actually characters, not tokens. We use a _conservative_ estimate as they are not provided by the API yet.
+The native interface requires `using GoogleGenAI` and an explicit `GoogleSchema()`.
+It sends the initial system message separately as `system_instruction`.
+`tokens` and `usage` use the provider's `usage_metadata` token counters when available;
+missing counts default to zero. Model registry rates determine the estimated cost.
 
 # Arguments
-- `prompt_schema`: An optional object to specify which prompt template should be applied (Default to `PROMPT_SCHEMA = OpenAISchema`)
+- `prompt_schema`: Pass `GoogleSchema()` to select the native GoogleGenAI interface.
 - `prompt`: Can be a string representing the prompt for the AI conversation, a `UserMessage`, a vector of `AbstractMessage` or an `AITemplate`
 - `verbose`: A boolean indicating whether to print additional information.
 - `api_key`: A string representing the API key for accessing the Google Gemini API. If not provided, loads from `GOOGLE_API_KEY` environment variable.
-- `model`: A string representing the model to use for generating the response. Can be an alias corresponding to a model ID defined in `MODEL_ALIASES`. Defaults to 
+- `model`: The model ID or an alias defined in `MODEL_ALIASES`. Defaults to `"gemini-pro"`; pass an explicit registered alias such as `"gemini"` to select its current model.
 - `return_all::Bool=false`: If `true`, returns the entire conversation history, otherwise returns only the last message (the `AIMessage`).
 - `dry_run::Bool=false`: If `true`, skips sending the messages to the model (for debugging, often used with `return_all=true`).
 - `conversation`: An optional vector of `AbstractMessage` objects representing the conversation history. If not provided, it is initialized as an empty vector.
 - `no_system_message::Bool=false`: If `true`, do not include the default system message in the conversation history OR convert any provided system message to a user message.
 - `http_kwargs`: A named tuple of HTTP keyword arguments.
-- `api_kwargs`: A named tuple of API keyword arguments.
+- `api_kwargs`: A named tuple of native generation settings for `GoogleGenAI.GenerateContentConfig`.
 - `kwargs`: Prompt variables to be used to fill the prompt/template
 
 # Returns
@@ -217,36 +218,29 @@ See also: `ai_str`, `aai_str`, `aiembed`, `aiclassify`, `aiextract`, `aiscan`, `
 
 # Example
 
-Simple hello world to test the API:
+Select the native interface explicitly and resolve the model alias:
 ```julia
-result = aigenerate("Say Hi!"; model="gemini-pro")
-# AIMessage("Hi there! 👋 I'm here to help you with any questions or tasks you may have. Just let me know what you need, and I'll do my best to assist you.")
-```
-
-`result` is an `AIMessage` object. Access the generated string via `content` property:
-```julia
-typeof(result) # AIMessage{SubString{String}}
-propertynames(result) # (:content, :status, :tokens, :elapsed
-result.content # "Hi there! ...
-```
-___
-You can use string interpolation and alias "gemini":
-```julia
-a = 1
-msg=aigenerate("What is `\$a+\$a`?"; model="gemini")
-msg.content # "1+1 is 2."
-```
-___
-You can provide the whole conversation or more intricate prompts as a `Vector{AbstractMessage}`:
-```julia
+using PromptingTools, GoogleGenAI
 const PT = PromptingTools
-
-conversation = [
-    PT.SystemMessage("You're master Yoda from Star Wars trying to help the user become a Yedi."),
-    PT.UserMessage("I have feelings for my iPhone. What should I do?")]
-msg=aigenerate(conversation; model="gemini")
-# AIMessage("Young Padawan, you have stumbled into a dangerous path.... <continues>")
+schema = PT.GoogleSchema()
+result = aigenerate(schema, "Say hi!"; model="gemini")
+result.content # generated text
+result.usage   # standardized TokenUsage
 ```
+
+Inspect system instructions and the user prompt without a request:
+```julia
+conversation = [
+    PT.SystemMessage("Answer briefly."),
+    PT.UserMessage("How can I learn Julia?")]
+rendered = PT.render(schema, conversation)
+rendered.system_instruction # "Answer briefly."
+rendered.conversation[1][:parts][1]["text"] # "How can I learn Julia?"
+```
+
+`aigenerate("Say hi!"; model="gemini")` uses the OpenAI-compatible interface
+through the registered `GoogleOpenAISchema`.
+
 """
 function aigenerate(prompt_schema::AbstractGoogleSchema, prompt::ALLOWED_PROMPT_TYPE;
         verbose::Bool = true,
