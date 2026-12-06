@@ -120,18 +120,25 @@ using PromptingTools: finalize_outputs, role4render
     conversation = render(schema, messages)
     @test conversation == expected_output
 
-    # Given a schema and a vector of messages with a system message containing handlebar variables not present in kwargs, it should replace the variables with empty strings in the conversation dictionary.
+    # Substitute supplied prompt variables and preserve missing variables literally.
     messages = [
         SystemMessage("Hello, {{name}}!"),
-        UserMessage("How are you?")
+        UserMessage("How are you, {{recipient}}?")
     ]
     expected_output = [
-        SystemMessage("Hello, !", [:name], :systemmessage),
-        UserMessage("How are you?")
+        SystemMessage("Hello, {{name}}!"),
+        UserMessage(; content = "How are you, John?", variables = [:recipient])
     ]
-    conversation = render(schema, messages)
-    # Broken because we do not remove any unused handlebar variables
-    @test_broken conversation == expected_output
+    conversation = render(schema, messages; recipient = "John")
+    @test conversation == expected_output
+    @test render(schema, messages) == messages
+    @test messages[2].content == "How are you, {{recipient}}?"
+
+    # A later pass can fill the remaining variable without changing the first pass.
+    completed = render(schema, conversation; name = "Jane")
+    @test completed[1].content == "Hello, Jane!"
+    @test completed[2].content == "How are you, John?"
+    @test conversation[1].content == "Hello, {{name}}!"
 
     # Given a schema and a vector of messages with an unknown message type, it should skip the message and continue building the conversation dictionary.
     messages = [
