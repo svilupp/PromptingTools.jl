@@ -732,3 +732,5 @@ end
         @test msg.tokens == (100, 50)  # Legacy field
     end
 end
+
+include("regressions/responses_stream_callback_reuse.jl")

@@ -3,6 +3,58 @@
 # This file implements support for OpenAI's `/responses` endpoint, which is used by
 # models like gpt-5.1-codex that don't support the standard chat completions API.
 
+const _RESPONSES_CALLBACK_LOCK = ReentrantLock()
+const _RESPONSES_ACTIVE_CALLBACKS = IdDict{Any, Nothing}()
+
+# Callback chunks accumulate across calls; response reconstruction is per request.
+function _responses_stream_response(
+        schema, streamcallback, url, headers, input; http_kwargs...)
+    if streamcallback isa Union{IO, Channel}
+        streamcallback = StreamCallback(; out = streamcallback)
+    end
+    lock(_RESPONSES_CALLBACK_LOCK) do
+        haskey(_RESPONSES_ACTIVE_CALLBACKS, streamcallback) &&
+            throw(ArgumentError("Responses stream callback is already in use by another request"))
+        _RESPONSES_ACTIVE_CALLBACKS[streamcallback] = nothing
+    end
+    try
+        callback, _ = configure_callback!(streamcallback, schema)
+        chunk_start = length(callback.chunks) + 1
+        resp = streamed_request!(callback, url, headers, input; http_kwargs...)
+
+        flavor = callback.flavor
+        response_body = if flavor isa OpenAIResponsesStream
+            current_chunks = convert(Vector{StreamChunk}, callback.chunks[chunk_start:end])
+            current_callback = StreamCallback(; flavor, chunks = current_chunks)
+            body = build_response_body(flavor, current_callback)
+            # StreamCallbacks 0.7 reconstructs only the completed envelope. Preserve
+            # incomplete/failed metadata too, while retaining reconstructed deltas.
+            for chunk in Iterators.reverse(current_chunks)
+                if chunk.event in (Symbol("response.completed"),
+                    Symbol("response.incomplete"), Symbol("response.failed")) &&
+                   !isnothing(chunk.json)
+                    terminal = get(chunk.json, :response, nothing)
+                    isnothing(terminal) && continue
+                    terminal = copy(terminal)
+                    if isempty(get(terminal, :output, [])) && !isnothing(body)
+                        terminal[:output] = get(body, :output, [])
+                    end
+                    body = terminal
+                    break
+                end
+            end
+            body
+        else
+            build_response_body(flavor, callback)
+        end
+        return OpenAI.OpenAIResponse(resp.status, response_body)
+    finally
+        lock(_RESPONSES_CALLBACK_LOCK) do
+            delete!(_RESPONSES_ACTIVE_CALLBACKS, streamcallback)
+        end
+    end
+end
+
 # Test implementation for create_response - echoes back configured response
 function create_response(schema::TestEchoOpenAIResponseSchema, api_key::AbstractString,
         model::AbstractString,
@@ -36,7 +88,8 @@ Creates a response using the OpenAI Responses API with streaming support.
 - `instructions::Union{Nothing, AbstractString}`: System instructions for the model
 - `previous_response_id::Union{Nothing, AbstractString}`: The ID of a previous response to continue the conversation
 - `http_kwargs::NamedTuple`: Additional keyword arguments for the HTTP request
-- `streamcallback::Any`: Callback function for streaming responses
+- `streamcallback::Any`: Callback for streaming responses. Its chunks accumulate across
+  sequential requests. Concurrent Responses requests must use separate callbacks.
 - `tools::Vector{<:Any}`: Tools for the model to use
 - `api_kwargs::NamedTuple`: Additional API-specific keyword arguments:
   - `reasoning`: Dict controlling reasoning (e.g., `Dict("effort" => "low")` or `Dict("summary" => "detailed")`)
@@ -85,38 +138,13 @@ function create_response(schema::AbstractOpenAIResponseSchema, api_key::Abstract
     headers = OpenAI.auth_header(OpenAI.DEFAULT_PROVIDER, api_key)
 
     if !isnothing(streamcallback)
-        # Configure streaming callback
-        streamcallback, stream_kwargs = configure_callback!(streamcallback, schema)
-
         # Convert body dict to IOBuffer for streaming (streamed_request! expects IOBuffer)
         input = IOBuffer()
         JSON3.write(input, body)
         seekstart(input)
 
-        # Use streaming request
-        resp = streamed_request!(streamcallback, url, headers, input; http_kwargs...)
-
-        # Build response body from chunks using StreamCallbacks
-        response_body = build_response_body(streamcallback.flavor, streamcallback)
-        if streamcallback.flavor isa OpenAIResponsesStream
-            # StreamCallbacks 0.7 reconstructs only the completed envelope. Preserve
-            # incomplete/failed metadata too, while retaining reconstructed deltas.
-            for chunk in Iterators.reverse(streamcallback.chunks)
-                if chunk.event in (Symbol("response.completed"),
-                    Symbol("response.incomplete"), Symbol("response.failed")) &&
-                   !isnothing(chunk.json)
-                    terminal = get(chunk.json, :response, nothing)
-                    isnothing(terminal) && continue
-                    terminal = copy(terminal)
-                    if isempty(get(terminal, :output, [])) && !isnothing(response_body)
-                        terminal[:output] = get(response_body, :output, [])
-                    end
-                    response_body = terminal
-                    break
-                end
-            end
-        end
-        return OpenAI.OpenAIResponse(resp.status, response_body)
+        return _responses_stream_response(
+            schema, streamcallback, url, headers, input; http_kwargs...)
     else
         # Convert the body to JSON for non-streaming
         json_body = JSON3.write(body)

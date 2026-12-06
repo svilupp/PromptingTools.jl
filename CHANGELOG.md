@@ -68,6 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Responses generation, extraction, and streaming now honor caller-supplied HTTP retry and timeout options.
 - Named templates now expand to messages before Responses generation and extraction render the request.
 - Responses streaming now preserves incomplete and failed terminal status, usage, and metadata while retaining streamed text.
+- Reconstruct each Responses stream from its own chunks while preserving reusable callbacks' accumulated history and output delivery.
 - Correct Responses examples and return documentation to read standardized token usage from the message usage field.
 - Responses generation and extraction now use the effective package OpenAI credential, while preserving explicit-key precedence.
 - Recheck a shared HTTP cooldown before every attempt when another request extends the pause.
