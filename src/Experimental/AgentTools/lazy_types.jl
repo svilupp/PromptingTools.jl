@@ -286,13 +286,15 @@ function run!(aicall::AICallBlock;
             isempty(conv_list) && throw(ArgumentError("AI call returned no samples"))
             for conv in Iterators.take(conv_list, remaining)
                 ## save the sample into our sample tree
-                first_sample = isempty(aicall.samples.children)
+                checkpoint_root = parent_node === aicall.samples &&
+                                  (isempty(aicall.samples.children) ||
+                                   isempty(aicall.samples.data))
                 node = expand!(parent_node, conv; success = true)
                 aicall.active_sample_id = node.id
                 aicall.conversation = node.data
                 aicall.config.calls += 1
                 samples_collected += 1
-                if first_sample
+                if checkpoint_root
                     aicall.samples.data = copy(conv)
                     pop!(aicall.samples.data)
                 end
@@ -319,12 +321,6 @@ function run!(aicall::AICallBlock;
         aicall.conversation = current_node.data
         # Remove used kwargs (for placeholders)
         aicall.kwargs = remove_used_kwargs(aicall.kwargs, aicall.conversation)
-        ## If first sample (parent == root node), 
-        ## make sure that root node sample has a conversation to retry from
-        if current_node.parent.id == aicall.samples.id && isempty(aicall.samples.data)
-            aicall.samples.data = copy(aicall.conversation)
-            pop!(aicall.samples.data)  # remove the last AI message
-        end
     end
     return aicall
 end

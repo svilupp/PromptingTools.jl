@@ -46,3 +46,41 @@ using PromptingTools.Experimental.AgentTools: find_node
         end
     end
 end
+
+@testset "Admission fills an empty root with existing samples" begin
+    for fail_after_sample in (false, true)
+        attempts = Ref(0)
+        provider = function (conversation; kwargs...)
+            attempts[] += 1
+            isempty(conversation) || error("Unexpected provider input")
+            attempts[] == 1 && return PT.AbstractMessage[PT.AIMessage("old answer")]
+            attempts[] == 3 && fail_after_sample && error("Provider failure")
+            PT.AbstractMessage[PT.SystemMessage("recovered prompt"),
+                PT.AIMessage("answer$(attempts[])")]
+        end
+        call = AICall(provider; config = RetryConfig(; catch_errors = true))
+        run!(call; verbose = 0)
+        root = call.samples
+        old_sample = only(root.children)
+        @test isempty(root.data)
+        @test only(old_sample.data).content == "old answer"
+
+        # Resume from the existing root, as a retry that selects it would.
+        call.active_sample_id = root.id
+        call.conversation = root.data
+        call.config.n_samples = 2
+        run!(call; verbose = 0)
+
+        @test isvalid(call) == !fail_after_sample
+        @test fail_after_sample ? call.error == ErrorException("Provider failure") :
+              isnothing(call.error)
+        @test call.config.calls == (fail_after_sample ? 2 : 3)
+        @test [msg.content for msg in root.data] == ["recovered prompt"]
+        @test length(root.children) == call.config.calls
+        @test first(root.children) === old_sample
+        active = find_node(root, call.active_sample_id)
+        @test active.parent === root
+        @test active.data === call.conversation
+        @test PT.last_output(call) == (fail_after_sample ? "answer2" : "answer3")
+    end
+end
