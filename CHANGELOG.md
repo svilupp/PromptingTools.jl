@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keep documented concrete struct descriptions in generated schemas and tools when the struct has a custom abstract supertype.
 - Verify the documented maximum distance for empty inputs to longest-common-subsequence matching.
 - Keep wrapped message text within the requested character width, including Unicode words, existing line breaks and one-column output.
+- Preserve existing transcript extended attributes on macOS and user attributes on Linux.
 - Removed unused Vitest from documentation dependencies, eliminating GHSA-5xrq-8626-4rwp from the docs dependency graph.
 - Stage transcript, template, and JSONL file writes before atomic publication so failed writes preserve existing files and leave no incomplete automatic logs.
 - Support Julia 1.15 development builds and verify them in CI.

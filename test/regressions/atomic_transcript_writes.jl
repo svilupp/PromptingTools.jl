@@ -204,3 +204,49 @@ end
         end
     end
 end
+
+@testset "Replacing transcripts preserves file attributes" begin
+    if Sys.islinux() || Sys.isapple()
+        mktempdir() do dir
+            path = joinpath(dir, "attributes.json")
+            original = AbstractMessage[AIMessage("original")]
+            updated = AbstractMessage[AIMessage("updated")]
+            save_conversation(path, original)
+            chmod(path, 0o640)
+            name = Sys.islinux() ? "user.promptingtools_test" :
+                   "com.example.promptingtools-test"
+            value = UInt8[0x61, 0x00, 0x62]
+            result = if Sys.isapple()
+                ccall(
+                    :setxattr, Cint, (Cstring, Cstring, Ptr{UInt8}, Csize_t, Cuint, Cint),
+                    path, name, value, length(value), 0, 0)
+            else
+                ccall(:setxattr, Cint, (Cstring, Cstring, Ptr{UInt8}, Csize_t, Cint),
+                    path, name, value, length(value), 0)
+            end
+            @test result == 0
+            save_conversation(path, updated)
+            actual = similar(value)
+            count = if Sys.isapple()
+                ccall(:getxattr, Cssize_t,
+                    (Cstring, Cstring, Ptr{UInt8}, Csize_t, Cuint, Cint),
+                    path, name, actual, length(actual), 0, 0)
+            else
+                ccall(:getxattr, Cssize_t, (Cstring, Cstring, Ptr{UInt8}, Csize_t),
+                    path, name, actual, length(actual))
+            end
+            @test count == length(value)
+            @test actual == value
+            @test filemode(path) & 0o777 == 0o640
+            @test load_conversation(path) == updated
+            chmod(path, 0o200)
+            try
+                @test save_conversation(path, original) == path
+                @test filemode(path) & 0o777 == 0o200
+            finally
+                chmod(path, 0o600)
+            end
+            @test load_conversation(path) == original
+        end
+    end
+end

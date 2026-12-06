@@ -55,6 +55,55 @@ function _publish_new_transcript(staged, destination; link_file = Base.Filesyste
     return nothing
 end
 
+@static if Sys.islinux()
+    _list_transcript_attributes(path, buffer, size) = ccall(:listxattr, Cssize_t,
+        (Cstring, Ptr{UInt8}, Csize_t), path, buffer, size)
+    _get_transcript_attribute(path, name, buffer, size) = ccall(:getxattr, Cssize_t,
+        (Cstring, Cstring, Ptr{UInt8}, Csize_t), path, name, buffer, size)
+    _set_transcript_attribute(path, name, buffer, size) = ccall(:setxattr, Cint,
+        (Cstring, Cstring, Ptr{UInt8}, Csize_t, Cint), path, name, buffer, size, 0)
+elseif Sys.isapple()
+    _list_transcript_attributes(path, buffer, size) = ccall(:listxattr, Cssize_t,
+        (Cstring, Ptr{UInt8}, Csize_t, Cint), path, buffer, size, 0)
+    _get_transcript_attribute(path, name, buffer, size) = ccall(:getxattr, Cssize_t,
+        (Cstring, Cstring, Ptr{UInt8}, Csize_t, Cuint, Cint),
+        path, name, buffer, size, 0, 0)
+    _set_transcript_attribute(path, name, buffer, size) = ccall(:setxattr, Cint,
+        (Cstring, Cstring, Ptr{UInt8}, Csize_t, Cuint, Cint),
+        path, name, buffer, size, 0, 0)
+end
+
+function _copy_transcript_attributes(source, destination)
+    @static if Sys.islinux() || Sys.isapple()
+        size = _list_transcript_attributes(source, C_NULL, 0)
+        # Some filesystems assign attribute reads the same access as file reads.
+        if size < 0 && Base.Libc.errno() in (Base.Libc.ENOTSUP, Base.Libc.EACCES)
+            return nothing
+        end
+        systemerror("list transcript attributes", size < 0)
+        size == 0 && return nothing
+        names = Vector{UInt8}(undef, size)
+        count = _list_transcript_attributes(source, names, size)
+        count < 0 && Base.Libc.errno() == Base.Libc.EACCES && return nothing
+        systemerror("list transcript attributes", count < 0)
+        for name in split(String(resize!(names, count)), '\0'; keepempty = false)
+            Sys.islinux() && !startswith(name, "user.") && continue
+            size = _get_transcript_attribute(source, name, C_NULL, 0)
+            size < 0 && Base.Libc.errno() == Base.Libc.EACCES && continue
+            systemerror("read transcript attribute", size < 0)
+            value = Vector{UInt8}(undef, size)
+            count = _get_transcript_attribute(source, name, value, size)
+            count < 0 && Base.Libc.errno() == Base.Libc.EACCES && continue
+            systemerror("read transcript attribute", count < 0)
+            count <= size ||
+                throw(ArgumentError("Transcript attribute changed while saving"))
+            result = _set_transcript_attribute(destination, name, value, count)
+            systemerror("copy transcript attribute", result < 0)
+        end
+    end
+    return nothing
+end
+
 function _write_transcript_file(writer::Function, path::AbstractString;
         replace::Bool = true, open_stage = _transcript_stage,
         link_file = Base.Filesystem.hardlink)
@@ -75,7 +124,11 @@ function _write_transcript_file(writer::Function, path::AbstractString;
     try
         writer(io)
         close(io) # A close failure must happen before either publication operation.
-        !isnothing(permissions) && chmod(staged, permissions)
+        if !isnothing(permissions)
+            chmod(staged, permissions | 0o200)
+            _copy_transcript_attributes(destination, staged)
+            chmod(staged, permissions)
+        end
         if replace
             _rename_transcript(staged, destination)
         else
