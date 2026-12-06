@@ -262,7 +262,7 @@ May include reasoning tokens for o-series models and cache tokens.
 - `usage.output_tokens_details.reasoning_tokens`: Reasoning tokens (o1, o3, gpt-5 models)
 """
 function extract_usage(::AbstractOpenAIResponseSchema, resp; model_id::String = "", elapsed::Float64 = 0.0)
-    usage_dict = something(get(resp.response, :usage, nothing), Dict())
+    usage_dict = something(get(resp.response, :usage, nothing), (;))
 
     # Responses API uses different field names than Chat Completions API
     input_tokens = get(usage_dict, :input_tokens, 0)
