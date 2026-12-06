@@ -283,3 +283,5 @@ end
         delete!(PT.MODEL_REGISTRY, "mutablehistorygate")
     end
 end
+
+include("regressions/history_identity_keys.jl")

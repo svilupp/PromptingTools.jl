@@ -54,6 +54,7 @@ Add PromptingTools, set OpenAI API key and generate your first answer:
 ```julia
 using Pkg
 Pkg.add("PromptingTools")
+using PromptingTools
 # Requires OPENAI_API_KEY environment variable!
 
 ai"What is the meaning of life?"

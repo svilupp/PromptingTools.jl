@@ -84,6 +84,7 @@ include("annotation.jl")
 export aitemplates, AITemplate
 include("templates.jl")
 
+const TEMPLATE_REGISTRY_LOCK = ReentrantLock()
 const TEMPLATE_PATH = String[joinpath(@__DIR__, "..", "templates")]
 const TEMPLATE_STORE = Dict{Symbol, Any}()
 const TEMPLATE_METADATA = Vector{AITemplateMetadata}()

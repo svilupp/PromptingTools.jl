@@ -161,6 +161,33 @@ end
     end
 end
 
+@testset "Transcript paths preserve filesystem traversal" begin
+    mktempdir() do dir
+        original = AbstractMessage[AIMessage("original")]
+        updated = AbstractMessage[AIMessage("updated")]
+        sibling = joinpath(dir, "history.json")
+        save_conversation(sibling, original)
+        missing = joinpath(dir, "missing", "..", "history.json")
+        @test_throws Base.IOError save_conversation(missing, updated)
+        @test load_conversation(sibling) == original
+        if Sys.isunix()
+            archive = mkpath(joinpath(dir, "archive", "nested"))
+            symlink(archive, joinpath(dir, "current"))
+            path = joinpath(dir, "current", "..", "history.json")
+            save_conversation(path, updated)
+            @test load_conversation(path) == updated
+            @test load_conversation(joinpath(dir, "archive", "history.json")) == updated
+            @test load_conversation(sibling) == original
+            alias = joinpath(dir, "alias.json")
+            symlink(joinpath("current", "..", "history.json"), alias)
+            save_conversation(alias, original)
+            @test islink(alias)
+            @test load_conversation(path) == original
+            @test load_conversation(sibling) == original
+        end
+    end
+end
+
 @testset "Unsupported link fallback retains no-clobber publication" begin
     mktempdir() do dir
         target = joinpath(dir, "automatic.json")

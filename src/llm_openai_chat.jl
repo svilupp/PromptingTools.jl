@@ -882,14 +882,19 @@ msg = aiclassify(:QuestionRouter; choices, question)
 
 You can still use a simple true/false classification:
 ```julia
-aiclassify("Is two plus two four?") # true
-aiclassify("Is two plus three a vegetable on Mars?") # false
+aiclassify("Is two plus two four?").content # "true"
+aiclassify("Is two plus three a vegetable on Mars?").content # "false"
 ```
-`aiclassify` returns only true/false/unknown. It's easy to get the proper `Bool` output type out with `tryparse`, eg,
+With the default choices, `aiclassify` returns an `AIMessage` whose `content` is
+`"true"`, `"false"`, or `"unknown"`. If the reply cannot be decoded, `content` is `nothing`.
+Parse the message content to obtain a `Bool`, guarding the undecodable case:
 ```julia
-tryparse(Bool, aiclassify("Is two plus two four?")) isa Bool # true
+msg = aiclassify("Is two plus two four?")
+mybool = isnothing(msg.content) ? nothing : tryparse(Bool, msg.content)
 ```
-Output of type `Nothing` marks that the model couldn't classify the statement as true/false.
+The parsed value is `true` or `false` for those labels, and `nothing` for `"unknown"`
+or an undecodable response. The `"unknown"` choice remains distinct from a decoding
+failure in the original `msg.content`.
 
 Ideally, we would like to re-use some helpful system prompt to get more accurate responses.
 For this reason we have templates, eg, `:JudgeIsItTrue`. By specifying the template, we can provide our statement as the expected variable (`it` in this case)

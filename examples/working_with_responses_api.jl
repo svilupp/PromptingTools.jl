@@ -209,7 +209,7 @@ println("\n=== Response Details ===")
 println("Response ID: ", response.extras[:response_id])
 println("Reasoning object: ", response.extras[:reasoning])
 println("Reasoning content: ", response.extras[:reasoning_content])
-println("Usage: ", response.extras[:usage])
+println("Usage: ", response.usage)
 # println("Full response: ", response.extras[:full_response])  # Complete API response
 
 # ## 10. Using with Templates
