@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- DeepSeek: `deepseek-flash` (aliases `dsflash`, `dsf`) and `deepseek-v4-pro` (alias `dsv4p`). Both keep thinking mode on by default, so reasoning tokens are billed unless `api_kwargs = (; thinking = (type = "disabled",))` is passed.
 
 ### Fixed
 - Split traced agent response batches into independently selectable samples within the admitted generation budget, preserving past replies when run IDs repeat.

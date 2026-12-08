@@ -148,6 +148,22 @@ end
           """ # sorted, multiple aliases, multiple schemas, multiple models for single schema
 end
 
+@testset "DeepSeek model registry entries" begin
+    for model in ("deepseek-flash", "deepseek-v4-pro")
+        @test haskey(MODEL_REGISTRY, model)
+        @test MODEL_REGISTRY[model].name == model
+        @test MODEL_REGISTRY[model].schema isa PT.DeepSeekOpenAISchema
+        @test MODEL_REGISTRY[model].cost_of_token_prompt > 0
+        @test MODEL_REGISTRY[model].cost_of_token_generation > 0
+    end
+    @test MODEL_ALIASES["dsflash"] == "deepseek-flash"
+    @test MODEL_ALIASES["dsf"] == "deepseek-flash"
+    @test MODEL_ALIASES["dsv4p"] == "deepseek-v4-pro"
+    @test MODEL_REGISTRY["dsflash"].name == "deepseek-flash"
+    @test MODEL_REGISTRY["dsf"].name == "deepseek-flash"
+    @test MODEL_REGISTRY["dsv4p"].name == "deepseek-v4-pro"
+end
+
 @testset "ModelRegistry deletion and dangling aliases" begin
     spec = ModelSpec(; name = "target")
     other = ModelSpec(; name = "other")
