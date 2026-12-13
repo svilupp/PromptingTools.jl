@@ -1,5 +1,5 @@
 @testset "Native Google thinking is priced once as output" begin
-    model = "gemini-2.5-flash"
+    model = "gemini-3.8-flash"
     spec = PT.MODEL_REGISTRY[model]
     for thoughts in (nothing, 0, 1000), total in (nothing, 1234)
 

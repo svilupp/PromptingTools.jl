@@ -4,7 +4,7 @@
 # which provides features like reasoning traces, multi-turn conversations without
 # re-sending history, and structured extraction.
 #
-# The Responses API is used by reasoning models like `gpt-5`, `o3`, and code models like `gpt-5.1-codex`.
+# The Responses API is used by reasoning models such as GPT-6.2 Sol and GPT-6.3 Astra.
 
 using PromptingTools
 const PT = PromptingTools
@@ -18,11 +18,11 @@ schema = PT.OpenAIResponseSchema()
 # ```bash
 # curl "https://api.openai.com/v1/responses" \
 #     -H "Authorization: Bearer $OPENAI_API_KEY" \
-#     -d '{"model": "gpt-5-mini", "input": "Write a one-sentence bedtime story about a unicorn."}'
+#     -d '{"model": "gpt-6.2-sol", "input": "Write a one-sentence bedtime story about a unicorn."}'
 # ```
 
 response = aigenerate(schema, "Write a one-sentence bedtime story about a unicorn.";
-    model = "gpt-5-mini",
+    model = "gpt-6.2-sol",
     verbose = true)
 
 println("Response: ", response.content)
@@ -33,7 +33,7 @@ println("Response ID: ", response.extras[:response_id])
 # Use SystemMessage for instructions - equivalent to:
 # ```bash
 # curl "https://api.openai.com/v1/responses" \
-#     -d '{"model": "gpt-5-mini", "instructions": "Talk like a pirate.", "input": "Hello!"}'
+#     -d '{"model": "gpt-6.2-sol", "instructions": "Talk like a pirate.", "input": "Hello!"}'
 # ```
 
 response = aigenerate(schema,
@@ -41,7 +41,7 @@ response = aigenerate(schema,
         PT.SystemMessage("Talk like a pirate."),
         PT.UserMessage("Are semicolons optional in JavaScript?")
     ];
-    model = "gpt-5-mini",
+    model = "gpt-6.2-sol",
     verbose = true)
 
 println("Pirate response: ", response.content)
@@ -51,18 +51,16 @@ println("Pirate response: ", response.content)
 # Use `api_kwargs` to control reasoning effort ("low", "medium", "high"):
 # This is for reasoning models that support the `reasoning` parameter.
 #
-# NOTE: Reasoning is only available on certain models like o1, o3, o4-mini, gpt-5.
 # Regular models like gpt-4o-mini don't support reasoning and will return empty reasoning_content.
 #
 # ```bash
 # curl "https://api.openai.com/v1/responses" \
-#     -d '{"model": "o3-mini", "reasoning": {"effort": "low"}, "input": "What is 2+2*3?"}'
+#     -d '{"model": "gpt-6.2-sol", "reasoning": {"effort": "low"}, "input": "What is 2+2*3?"}'
 # ```
 
 # Low reasoning effort - faster, less detailed thinking
-# Use a reasoning model like o3-mini, o4-mini, or o1
 response_low = aigenerate(schema, "What is 2+2*3?";
-    model = "o4-mini",  # Use a reasoning model for reasoning content
+    model = "gpt-6.2-sol",
     api_kwargs = (reasoning = Dict("effort" => "low", "summary" => "auto"),),
     verbose = true)
 
@@ -72,7 +70,7 @@ println("Reasoning content: ", response_low.extras[:reasoning_content])
 # High reasoning effort - slower, more detailed thinking
 response_high = aigenerate(schema,
     "What is the integral of x^2? Think about it step by step. Then return the answer";
-    model = "gpt-5.1-codex",
+    model = "gpt-6.3-astra",
     api_kwargs = (reasoning = Dict("effort" => "high", "summary" => "detailed"),),
     verbose = true)
 
@@ -87,7 +85,7 @@ println("Reasoning content: ", response_high.extras[:reasoning_content])
 # - "detailed": More verbose reasoning trace
 
 response = aigenerate(schema, "Explain quantum entanglement simply.";
-    model = "o4-mini",
+    model = "gpt-6.2-sol",
     api_kwargs = (reasoning = Dict("effort" => "medium", "summary" => "detailed"),),
     verbose = true)
 
@@ -101,7 +99,7 @@ println("Reasoning summary: ", response.extras[:reasoning_content])
 
 # First turn - introduce yourself
 turn1 = aigenerate(schema, "My name is Alice and I love programming in Julia.";
-    model = "gpt-5-mini",
+    model = "gpt-6.2-sol",
     verbose = true)
 
 println("\n=== Multi-turn Conversation ===")
@@ -111,7 +109,7 @@ println("Response ID: ", turn1.extras[:response_id])
 # Second turn - the model remembers context via previous_response_id
 # No need to re-send the conversation history!
 turn2 = aigenerate(schema, "What's my name and what language do I like?";
-    model = "gpt-5-mini",
+    model = "gpt-6.2-sol",
     previous_response_id = turn1.extras[:response_id],
     verbose = true)
 
@@ -120,7 +118,7 @@ println("Turn 2: ", turn2.content)
 
 # Third turn - continue building on the conversation
 turn3 = aigenerate(schema, "Can you suggest a project I might enjoy?";
-    model = "gpt-5-mini",
+    model = "gpt-6.2-sol",
     previous_response_id = turn2.extras[:response_id],
     verbose = true)
 
@@ -148,7 +146,7 @@ result = aiextract(schema,
         PT.UserMessage("Alice and Bob are going to a science fair on Friday.")
     ];
     return_type = CalendarEvent,
-    model = "gpt-5-mini",
+    model = "gpt-6.2-sol",
     verbose = true)
 
 # Access the parsed data
@@ -190,7 +188,7 @@ println("\nReasoning trace: ", result.extras[:reasoning_content])
 # Enable web search for up-to-date information:
 
 response = aigenerate(schema, "What are the latest developments in Julia 1.11?";
-    model = "gpt-5-mini",
+    model = "gpt-6.2-sol",
     enable_websearch = true,
     verbose = true)
 
@@ -202,7 +200,7 @@ println("Web search result: ", response.content)
 # All API response details are available in `extras`:
 
 response = aigenerate(schema, "Hello!";
-    model = "gpt-5-mini",
+    model = "gpt-6.2-sol",
     verbose = true)
 
 println("\n=== Response Details ===")
@@ -219,7 +217,7 @@ tpl = PT.render(AITemplate(:BlankSystemUser))
 response = aigenerate(schema, tpl;
     system = "You are a helpful coding assistant specialized in Julia.",
     user = "How do I read a CSV file?",
-    model = "gpt-5-mini",
+    model = "gpt-6.2-sol",
     verbose = true)
 
 println("\n=== Template Usage ===")
@@ -235,7 +233,7 @@ using PromptingTools: StreamCallback
 # Basic streaming to stdout - see tokens appear as they're generated
 println("\n=== Streaming to stdout ===")
 response = aigenerate(schema, "Count from 1 to 10, one number per line.";
-    model = "gpt-5-mini",
+    model = "gpt-6.2-sol",
     streamcallback = stdout,
     verbose = false)
 
@@ -243,7 +241,7 @@ response = aigenerate(schema, "Count from 1 to 10, one number per line.";
 println("\n\n=== Streaming with StreamCallback ===")
 cb = StreamCallback()  # captures all chunks for inspection
 response = aigenerate(schema, "What is Julia in one sentence?";
-    model = "gpt-5-mini",
+    model = "gpt-6.2-sol",
     streamcallback = cb,
     verbose = false)
 
@@ -254,7 +252,7 @@ println("Number of chunks received: ", length(cb.chunks))
 output = IOBuffer()
 cb = StreamCallback(; out = output)
 response = aigenerate(schema, "Say hello in 3 languages.";
-    model = "gpt-5-mini",
+    model = "gpt-6.2-sol",
     streamcallback = cb,
     verbose = false)
 
@@ -265,7 +263,7 @@ println("Captured streamed text: ", streamed_text)
 println("\n=== Streaming with Reasoning ===")
 cb = StreamCallback(; out = stdout)
 response = aigenerate(schema, "What is 15 * 7? Think step by step.";
-    model = "o4-mini",
+    model = "gpt-6.2-sol",
     api_kwargs = (reasoning = Dict("effort" => "medium", "summary" => "auto"),),
     streamcallback = cb,
     verbose = false)
@@ -276,7 +274,7 @@ println("\nReasoning content: ", response.extras[:reasoning_content])
 #
 # | Feature | How to Use |
 # |---------|------------|
-# | Basic generation | `aigenerate(schema, "prompt"; model="gpt-5-mini")` |
+# | Basic generation | `aigenerate(schema, "prompt"; model="gpt-6.2-sol")` |
 # | System instructions | `aigenerate(schema, [SystemMessage(...), UserMessage(...)])` |
 # | Reasoning effort | `api_kwargs = (reasoning = Dict("effort" => "low"),)` |
 # | Reasoning verbosity | `api_kwargs = (reasoning = Dict("summary" => "concise"),)` |

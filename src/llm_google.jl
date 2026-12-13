@@ -176,7 +176,7 @@ end
     aigenerate(prompt_schema::AbstractGoogleSchema, prompt::ALLOWED_PROMPT_TYPE;
         verbose::Bool = true,
         api_key::String = "",
-        model::String = "gemini-pro", return_all::Bool = false, dry_run::Bool = false,
+        model::String = "gemini-4-hydrogen", return_all::Bool = false, dry_run::Bool = false,
         conversation::AbstractVector{<:AbstractMessage} = AbstractMessage[],
         no_system_message::Bool = false,
         http_kwargs::NamedTuple = (retry_non_idempotent = true,
@@ -196,7 +196,7 @@ missing counts default to zero. Model registry rates determine the estimated cos
 - `prompt`: Can be a string representing the prompt for the AI conversation, a `UserMessage`, a vector of `AbstractMessage` or an `AITemplate`
 - `verbose`: A boolean indicating whether to print additional information.
 - `api_key`: A string representing the API key for accessing the Google Gemini API. If not provided, loads from `GOOGLE_API_KEY` environment variable.
-- `model`: The model ID or an alias defined in `MODEL_ALIASES`. Defaults to `"gemini-pro"`; pass an explicit registered alias such as `"gemini"` to select its current model.
+- `model`: The model ID or an alias defined in `MODEL_ALIASES`. Defaults to `"gemini-4-hydrogen"`; pass an explicit registered alias such as `"gemini"` to select its current model.
 - `return_all::Bool=false`: If `true`, returns the entire conversation history, otherwise returns only the last message (the `AIMessage`).
 - `dry_run::Bool=false`: If `true`, skips sending the messages to the model (for debugging, often used with `return_all=true`).
 - `conversation`: An optional vector of `AbstractMessage` objects representing the conversation history. If not provided, it is initialized as an empty vector.
@@ -245,7 +245,7 @@ through the registered `GoogleOpenAISchema`.
 function aigenerate(prompt_schema::AbstractGoogleSchema, prompt::ALLOWED_PROMPT_TYPE;
         verbose::Bool = true,
         api_key::String = "",
-        model::String = "gemini-pro", return_all::Bool = false, dry_run::Bool = false,
+        model::String = "gemini-4-hydrogen", return_all::Bool = false, dry_run::Bool = false,
         conversation::AbstractVector{<:AbstractMessage} = AbstractMessage[],
         no_system_message::Bool = false,
         http_kwargs::NamedTuple = (retry_non_idempotent = true,

@@ -294,7 +294,6 @@ See also: `ai_str`, `aai_str`, `aigenerate`, `aiembed`, `aiclassify`, `aiextract
 
 # Notes
 
-- All examples below use model "gpt4v", which is an alias for model ID "gpt-4-vision-preview"
 - `max_tokens` in the `api_kwargs` is preset to 2500, otherwise OpenAI enforces a default of only a few hundred tokens (~300). If your output is truncated, increase this value
 
 # Example

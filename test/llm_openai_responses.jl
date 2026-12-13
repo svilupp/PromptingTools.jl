@@ -88,7 +88,7 @@ include("regressions/responses_dry_run.jl")
     schema = TestEchoOpenAIResponseSchema(; response = mock_response, status = 200)
 
     @testset "Basic generation" begin
-        result = aigenerate(schema, "What is Julia?"; model = "gpt-5.1-codex", verbose = false)
+        result = aigenerate(schema, "What is Julia?"; model = "gpt-6.3-astra", verbose = false)
 
         @test result isa AIMessage
         @test result.content == "Julia is a programming language."
@@ -100,7 +100,7 @@ include("regressions/responses_dry_run.jl")
 
         # Check that inputs were recorded correctly
         @test schema.inputs.input == "What is Julia?"
-        @test schema.model_id == "gpt-5.1-codex"
+        @test schema.model_id == "gpt-6.3-astra"
     end
 
     @testset "With system message" begin
@@ -109,7 +109,7 @@ include("regressions/responses_dry_run.jl")
             SystemMessage("You are a Julia expert"),
             UserMessage("Explain multiple dispatch")
         ]
-        result = aigenerate(schema2, messages; model = "gpt-5.1-codex", verbose = false)
+        result = aigenerate(schema2, messages; model = "gpt-6.3-astra", verbose = false)
 
         @test result isa AIMessage
         @test schema2.inputs.input == "Explain multiple dispatch"
@@ -123,7 +123,7 @@ include("regressions/responses_dry_run.jl")
             UserMessage("Tell me about {{subject}}")
         ]
         result = aigenerate(schema3, messages;
-            model = "gpt-5.1-codex",
+            model = "gpt-6.3-astra",
             topic = "programming languages",
             subject = "Julia performance",
             verbose = false)
@@ -409,11 +409,11 @@ end
 @testset "Model registry integration" begin
     # Test that OpenAIResponseSchema models are properly registered
 
-    @test haskey(PromptingTools.MODEL_REGISTRY, "gpt-5.1-codex")
-    @test PromptingTools.MODEL_REGISTRY["gpt-5.1-codex"].schema isa OpenAIResponseSchema
+    @test haskey(PromptingTools.MODEL_REGISTRY, "gpt-6.3-astra")
+    @test PromptingTools.MODEL_REGISTRY["gpt-6.3-astra"].schema isa OpenAIResponseSchema
 
-    @test haskey(PromptingTools.MODEL_REGISTRY, "gpt-5.1-codex-mini")
-    @test PromptingTools.MODEL_REGISTRY["gpt-5.1-codex-mini"].schema isa
+    @test haskey(PromptingTools.MODEL_REGISTRY, "gpt-6.2-sol")
+    @test PromptingTools.MODEL_REGISTRY["gpt-6.2-sol"].schema isa
           OpenAIResponseSchema
 end
 
@@ -437,10 +437,10 @@ end
 
     @testset "aigenerate resolves model alias" begin
         schema = TestEchoOpenAIResponseSchema(; response = mock_response, status = 200)
-        result = aigenerate(schema, "Test"; model = "gpt51c", verbose = false)
+        result = aigenerate(schema, "Test"; model = "gpta", verbose = false)
 
-        # The alias "gpt51c" should be resolved to the full model name
-        @test schema.model_id == "gpt-5.1-codex"
+        # The alias "gpta" should be resolved to the full model name
+        @test schema.model_id == "gpt-6.3-astra"
         @test result isa AIMessage
     end
 
@@ -465,10 +465,10 @@ end
 
         schema = TestEchoOpenAIResponseSchema(; response = extract_response, status = 200)
         result = aiextract(schema, "Extract value";
-            return_type = AliasTestStruct, model = "gpt51cm", verbose = false)
+            return_type = AliasTestStruct, model = "gpts", verbose = false)
 
-        # The alias "gpt51cm" should be resolved to the full model name
-        @test schema.model_id == "gpt-5.1-codex-mini"
+        # The alias "gpts" should be resolved to the full model name
+        @test schema.model_id == "gpt-6.2-sol"
         @test result isa DataMessage
     end
 end
@@ -489,7 +489,7 @@ include("regressions/responses_terminal_stream.jl")
     @testset "Streaming with mock server" begin
         # Create SSE response mimicking OpenAI Responses API streaming format
         sse_response = """event: response.created
-data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_test123","model":"gpt-5.1-codex","status":"in_progress","output":[]}}
+data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_test123","model":"gpt-6.3-astra","status":"in_progress","output":[]}}
 
 event: response.in_progress
 data: {"type":"response.in_progress","sequence_number":1,"response":{"id":"resp_test123","status":"in_progress"}}
@@ -513,7 +513,7 @@ event: response.output_item.done
 data: {"type":"response.output_item.done","sequence_number":7,"output_index":0,"item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello world!"}]}}
 
 event: response.completed
-data: {"type":"response.completed","sequence_number":8,"response":{"id":"resp_test123","model":"gpt-5.1-codex","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello world!"}]}],"usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15}}}
+data: {"type":"response.completed","sequence_number":8,"response":{"id":"resp_test123","model":"gpt-6.3-astra","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello world!"}]}],"usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15}}}
 
 """
         PORT = rand(20000:30000)
@@ -612,7 +612,7 @@ data: {"type":"response.completed","sequence_number":4,"response":{"id":"resp_re
     # Test streaming to Channel
     @testset "Streaming to Channel" begin
         sse_response = """event: response.created
-data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_chan","model":"gpt-5.1-codex","status":"in_progress"}}
+data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_chan","model":"gpt-6.3-astra","status":"in_progress"}}
 
 event: response.output_text.delta
 data: {"type":"response.output_text.delta","sequence_number":1,"delta":"A"}

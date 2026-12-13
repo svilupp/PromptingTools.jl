@@ -215,7 +215,7 @@ end
     @test msg.usage.output_tokens == 6
     @test schema1.inputs == Dict{Symbol, Any}[Dict(:role => "user",
         :parts => [Dict("text" => "Hello World")])]
-    @test schema1.model_id == "gemini-pro" # default model
+    @test schema1.model_id == "gemini-4-hydrogen" # default model
 
     # Test different input combinations and different prompts
     schema2 = TestEchoGoogleSchema(; text = "World!", response_status = 200)
@@ -349,16 +349,16 @@ end
                 cachedContentTokenCount = 30
             )
         )
-        usage = PT.extract_usage(PT.GoogleSchema(), resp; model_id = "gemini-pro", elapsed = 1.5)
+        usage = PT.extract_usage(PT.GoogleSchema(), resp; model_id = "gemini-4-hydrogen", elapsed = 1.5)
         @test usage.input_tokens == 100
         @test usage.output_tokens == 50
         @test usage.cache_read_tokens == 30
-        @test usage.model_id == "gemini-pro"
+        @test usage.model_id == "gemini-4-hydrogen"
         @test usage.elapsed == 1.5
 
         # Test with missing usage_metadata (should default to 0)
         resp_no_usage = (text = "response", response_status = 200)
-        usage = PT.extract_usage(PT.GoogleSchema(), resp_no_usage; model_id = "gemini-pro")
+        usage = PT.extract_usage(PT.GoogleSchema(), resp_no_usage; model_id = "gemini-4-hydrogen")
         @test usage.input_tokens == 0
         @test usage.output_tokens == 0
         @test usage.cache_read_tokens == 0

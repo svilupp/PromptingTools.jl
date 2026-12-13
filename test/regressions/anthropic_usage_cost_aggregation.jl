@@ -1,5 +1,5 @@
 @testset "Unpriced usage and mixed usage sums retain provider cache accounting" begin
-    model = "claude-sonnet-4-20250514"
+    model = "claude-sonnet-4-6"
     raw = (; input_tokens = 100, output_tokens = 0, cache_read_input_tokens = 80)
     extracted = extract_usage(AnthropicSchema(), (; response = (; usage = raw)); model_id = model)
     unpriced = TokenUsage(; input_tokens = 100, cache_read_tokens = 80, model_id = model)
@@ -18,7 +18,7 @@
     @test call_cost(unknown + empty_known) == 0.0
     @test call_cost((empty_known + unknown) + unpriced) ≈ 0.000324
     @test call_cost(empty_known + (unknown + unpriced)) ≈ 0.000324
-    for other_model in ("gpt-4o", "gemini-2.5-flash")
+    for other_model in ("gpt-4o", "gemini-3.8-flash")
         usage = TokenUsage(; input_tokens = 100, cache_read_tokens = 80, model_id = other_model)
         expected = call_cost_with_cache(100, 0, 80, 0, other_model)
         @test call_cost(usage) == expected

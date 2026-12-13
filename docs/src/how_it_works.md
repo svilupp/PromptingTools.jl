@@ -93,7 +93,7 @@ but they differ in purpose:
 - `aitools` is designed for agentic workflows with a mix of tool calls and user inputs. It can work with simple functions and execute them.
 - `aiclassify` is designed to classify the input text into (or simply respond within) a set of discrete `choices` provided by the user. It can be very useful as an LLM Judge or a router for RAG systems, as it uses the "logit bias trick" and generates exactly 1 token. It returns `AIMessage` with field `:content`. Decoded `:content` is one of the provided `choices`, or `nothing` if the reply cannot be decoded (for example, an out-of-range index)
 - `aiscan` is for working with images and vision-enabled models (as an input), but it returns `AIMessage` with field `:content` containing the generated text (eg, `ans.content isa AbstractString`) similar to `aigenerate`.
-- `aiimage` is for generating images (eg, with OpenAI DALL-E 3). It returns a `DataMessage`, where the field `:content` might contain either the URL to download the image from or the Base64-encoded image depending on the user-provided kwarg `api_kwargs.response_format`.
+- `aiimage` generates images with OpenAI GPT Image. The returned `DataMessage` contains the Base64-encoded image in `msg.content[:b64_json]`.
 - `aitemplates` is a helper function to discover available templates and see their details (eg, `aitemplates("some keyword")` or `aitemplates(:AssistantAsk)`)
 
 If you're using a known `model`, you do NOT need to provide a `schema` (the first argument).
@@ -388,7 +388,7 @@ The Responses API is OpenAI's newer API endpoint designed for agentic workflows 
 Use the Responses API when you need:
 - **Server-side state management**: Avoid sending full conversation history with each request
 - **Built-in tools**: Web search, file search, code interpreter without implementing them yourself
-- **Reasoning models**: Better support for o1, o3, o4-mini, and GPT-5 models
+- **Reasoning models**: Support for GPT-6 reasoning models
 - **Better caching**: 40-80% improved cache utilization for cost and latency benefits
 
 ### Basic Usage
@@ -400,7 +400,7 @@ const PT = PromptingTools
 # Explicitly use the Responses API with OpenAIResponseSchema
 schema = PT.OpenAIResponseSchema()
 
-msg = aigenerate(schema, "What is the capital of France?"; model="gpt-5-mini")
+msg = aigenerate(schema, "What is the capital of France?"; model="gpt-6.2-sol")
 ```
 
 ### How It Works Under the Hood
@@ -441,12 +441,12 @@ One of the key advantages of the Responses API is server-side state management:
 
 ```julia
 # First message
-msg1 = aigenerate(schema, "My name is Alice."; model="gpt-5-mini")
+msg1 = aigenerate(schema, "My name is Alice."; model="gpt-6.2-sol")
 
 # Continue the conversation using previous_response_id
 # No need to send the full conversation history!
 msg2 = aigenerate(schema, "What is my name?";
-    model="gpt-5-mini",
+    model="gpt-6.2-sol",
     previous_response_id=msg1.extras[:response_id])
 
 # The model remembers: "Your name is Alice."
@@ -460,7 +460,7 @@ The Responses API provides hosted tools that execute server-side:
 
 ```julia
 msg = aigenerate(schema, "What are the latest Julia 1.11 features?";
-    model="gpt-5-mini",
+    model="gpt-6.2-sol",
     enable_websearch=true)
 ```
 
@@ -468,11 +468,11 @@ This uses OpenAI's built-in web search tool without any additional setup.
 
 ### Reasoning Models
 
-For reasoning models like o1, o3, and o4-mini, you can control the reasoning effort:
+Use the `reasoning` parameter to control how much effort GPT-6.2 Sol spends on a request.
 
 ```julia
 msg = aigenerate(schema, "Solve: If a train travels 120 km in 2 hours, and then 180 km in 3 hours, what is its average speed for the entire journey?";
-    model="o3-mini",
+    model="gpt-6.2-sol",
     api_kwargs = (reasoning = Dict("effort" => "high", "summary" => "detailed"),))
 
 # Access the reasoning summary
@@ -496,7 +496,7 @@ end
 
 result = aiextract(schema, "The weather in Paris is 22°C and sunny.";
     return_type=WeatherInfo,
-    model="gpt-5-mini")
+    model="gpt-6.2-sol")
 
 result.content
 # WeatherInfo("Paris", 22.0, "sunny")
@@ -507,7 +507,7 @@ result.content
 The `AIMessage` returned by the Responses API exposes standardized token usage in `usage` and additional response information in `extras`:
 
 ```julia
-msg = aigenerate(schema, "Hello!"; model="gpt-5-mini")
+msg = aigenerate(schema, "Hello!"; model="gpt-6.2-sol")
 
 msg.extras[:response_id]        # ID for continuing conversations
 msg.extras[:reasoning_content]  # Vector of reasoning summaries (for reasoning models)

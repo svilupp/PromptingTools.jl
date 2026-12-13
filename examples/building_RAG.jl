@@ -104,7 +104,7 @@ judged.content
 
 # We can also run the whole evaluation in a function (a few more metrics are available):
 x = run_qa_evals(evals[10], ctx;
-    parameters_dict = Dict(:top_k => 3), verbose = true, model_judge = "gpt4t")
+    parameters_dict = Dict(:top_k => 3), verbose = true, model_judge = "gpt54m")
 
 # Fortunately, we don't have to do this one by one -- let's evaluate all our Q&A pairs at once.
 
@@ -113,9 +113,9 @@ x = run_qa_evals(evals[10], ctx;
 # Let's run each question & answer through our eval loop in async (we do it only for the first 10 to save time). See the `?airag` for which parameters you can tweak, eg, `top_k`
 
 results = asyncmap(evals[1:10]) do qa_item
-    ## Generate an answer -- often you want the model_judge to be the highest quality possible, eg, "GPT-4 Turbo" (alias "gpt4t)
+    ## Generate an answer -- often you want the model_judge to be the highest quality possible, eg, "GPT-5.4 mini" (alias "gpt54m")
     result = airag(index; qa_item.question, return_all = true,
-        top_k = 3, verbose = false, model_judge = "gpt4t")
+        top_k = 3, verbose = false, model_judge = "gpt54m")
     ## Evaluate the response
     ## Note: you can log key parameters for easier analysis later
     run_qa_evals(qa_item, result; parameters_dict = Dict(:top_k => 3), verbose = false)

@@ -79,7 +79,7 @@ ai"What is the capital of \$(country)?"
 AIMessage("The capital of Spain is Madrid.")
 ```
 
-Pro tip: Use after-string-flags to select the model to be called, eg, `ai"What is the capital of France?"gpt4` (use `gpt4t` for the new GPT-4 Turbo model). Great for those extra hard questions!
+Pro tip: Use after-string-flags to select the model to be called, eg, `ai"What is the capital of France?"gpt54m`. Great for those extra hard questions!
 
 ## Using `aigenerate` with placeholders
 
@@ -96,6 +96,6 @@ AIMessage("The capital of Spain is Madrid. And yes, the population of Madrid is 
 
 Pro tip: Use `asyncmap` to run multiple AI-powered tasks concurrently.
 
-Pro tip: If you use slow models (like GPT-4), you can use the asynchronous version of `@ai_str` -> `@aai_str` to avoid blocking the REPL, eg, `aai"Say hi but slowly!"gpt4` (similarly `@ai!_str` -> `@aai!_str` for multi-turn conversations).
+Pro tip: If you use a reasoning model, you can use the asynchronous version of `@ai_str` -> `@aai_str` to avoid blocking the REPL, eg, `aai"Say hi but slowly!"gpta` (similarly `@ai!_str` -> `@aai!_str` for multi-turn conversations).
 
 For more practical examples, see the [Various Examples](@ref) section.

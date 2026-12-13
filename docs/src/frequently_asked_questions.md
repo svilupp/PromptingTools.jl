@@ -24,11 +24,11 @@ The Responses API manages state server-side. You simply reference a `previous_re
 
 ```julia
 schema = OpenAIResponseSchema()
-msg1 = aigenerate(schema, "What is Julia?"; model="gpt-5-mini")
+msg1 = aigenerate(schema, "What is Julia?"; model="gpt-6.2-sol")
 
 # Continue the conversation without resending history
 msg2 = aigenerate(schema, "Tell me more about its type system";
-    model="gpt-5-mini", previous_response_id=msg1.extras[:response_id])
+    model="gpt-6.2-sol", previous_response_id=msg1.extras[:response_id])
 ```
 
 **2. Better Performance and Cost Efficiency**
@@ -52,19 +52,19 @@ The Responses API provides hosted tools that execute server-side:
 ```julia
 # Enable built-in web search
 msg = aigenerate(schema, "What are the latest developments in Julia 1.11?";
-    model="gpt-5-mini", enable_websearch=true)
+    model="gpt-6.2-sol", enable_websearch=true)
 ```
 
 **4. Better Reasoning Model Support**
 
-Reasoning models (o1, o3, o4-mini, GPT-5) use internal "chain-of-thought" that isn't directly exposed. The Responses API:
+Reasoning models such as GPT-6.2 Sol use internal "chain-of-thought" that isn't directly exposed. The Responses API:
 - Preserves reasoning traces across multi-turn conversations server-side
 - Provides reasoning summaries in responses
 - Enables control over reasoning effort and verbosity
 
 ```julia
 msg = aigenerate(schema, "Solve: A train travels 120 km in 2 hours...";
-    model="o3-mini",
+    model="gpt-6.2-sol",
     api_kwargs = (reasoning = Dict("effort" => "high", "summary" => "detailed"),))
 
 # Access reasoning summary
@@ -83,7 +83,7 @@ struct CalendarEvent
 end
 
 result = aiextract(schema, "Alice and Bob are meeting on Friday for lunch.";
-    return_type=CalendarEvent, model="gpt-5-mini")
+    return_type=CalendarEvent, model="gpt-6.2-sol")
 ```
 
 ### When to Use Each API

@@ -397,7 +397,7 @@ end
         system::Union{Nothing, AbstractString, AbstractVector{<:AbstractDict}} = nothing,
         endpoint::String = "messages",
         max_tokens::Int = 2048,
-        model::String = "claude-3-haiku-20240307", http_kwargs::NamedTuple = NamedTuple(),
+        model::String = "claude-haiku-5-5", http_kwargs::NamedTuple = NamedTuple(),
         stream::Bool = false,
         url::String = "https://api.anthropic.com/v1",
         cache::Union{Nothing, Symbol} = nothing,
@@ -427,7 +427,7 @@ function anthropic_api(
         system::Union{Nothing, AbstractString, AbstractVector{<:AbstractDict}} = nothing,
         endpoint::String = "messages",
         max_tokens::Int = 2048,
-        model::String = "claude-3-haiku-20240307", http_kwargs::NamedTuple = NamedTuple(),
+        model::String = "claude-haiku-5-5", http_kwargs::NamedTuple = NamedTuple(),
         stream::Bool = false,
         streamcallback::Any = nothing,
         url::String = "https://api.anthropic.com/v1",
@@ -482,7 +482,7 @@ function anthropic_api(prompt_schema::TestEchoAnthropicSchema,
         system::Union{Nothing, AbstractString, AbstractVector{<:AbstractDict}} = nothing,
         endpoint::String = "messages",
         cache::Union{Nothing, Symbol} = nothing,
-        model::String = "claude-3-haiku-20240307", kwargs...)
+        model::String = "claude-haiku-5-5", kwargs...)
     prompt_schema.model_id = model
     prompt_schema.inputs = (; system, messages = copy(messages))
     return prompt_schema
@@ -873,7 +873,8 @@ function aiextract(prompt_schema::AbstractAnthropicSchema, prompt::ALLOWED_PROMP
     tool_choice_ = get(api_kwargs, :tool_choice, nothing)
     # These models reject forced tool use even with a single extraction tool.
     # Preserve explicit user choices and the forced default on older models.
-    auto_only = model_id in ("claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-1")
+    auto_only = model_id in (
+        "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-1", "claude-fable-5-2")
     tool_choice = if isnothing(tool_choice_) && auto_only
         Dict(:type => "auto")
     elseif tool_choice_ == "exact" ||

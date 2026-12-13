@@ -612,14 +612,14 @@ abstract type AbstractOpenAIResponseSchema <: AbstractPromptSchema end
 
 A schema for OpenAI's Responses API (`/responses` endpoint).
 
-This schema is used for models that only support the Responses API, such as `gpt-5.1-codex`.
+Use this schema to access the Responses API with compatible models such as `gpt-6.3-astra`.
 Unlike the standard chat completions API, the Responses API uses `input` and `instructions`
 fields instead of a messages array.
 
 # Example
 ```julia
 schema = OpenAIResponseSchema()
-response = aigenerate(schema, "What is Julia?"; model="gpt-5.1-codex")
+response = aigenerate(schema, "What is Julia?"; model="gpt-6.3-astra")
 ```
 """
 struct OpenAIResponseSchema <: AbstractOpenAIResponseSchema end

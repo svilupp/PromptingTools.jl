@@ -4,12 +4,12 @@ using PromptingTools
 
 # Lower the verbosity of the text response
 msg_low = aigenerate("Explain the theory of relativity in two sentences";
-    model = "gpt-5-mini",
+    model = "gpt-5.4-mini",
     api_kwargs = (; verbosity = "low"))
 println(msg_low.content)
 
-# Minimize reasoning effort
+# Use low reasoning effort
 msg_reason = aigenerate("What is 2 + 2?";
-    model = "gpt-5-mini",
-    api_kwargs = (; reasoning_effort = "minimal"))
+    model = "gpt-5.4-mini",
+    api_kwargs = (; reasoning_effort = "low"))
 println(msg_reason.content)

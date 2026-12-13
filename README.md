@@ -61,7 +61,7 @@ ai"What is the capital of \$(country)?"
 ```
 
 > [!TIP]
-> Use after-string-flags to select the model to be called, eg, `ai"What is the capital of France?"gpt4` (use `gpt4t` for the new GPT-4 Turbo model). Great for those extra hard questions!
+> Use after-string-flags to select the model to be called, eg, `ai"What is the capital of France?"gpt54m`. Great for those extra hard questions!
 
 
 For more complex prompt templates, you can use handlebars-style templating and provide variables as keyword arguments:
@@ -76,7 +76,7 @@ msg = aigenerate("What is the capital of {{country}}? Is the population larger t
 > Use `asyncmap` to run multiple AI-powered tasks concurrently.
 
 > [!TIP]
-> If you use slow models (like GPT-4), you can use async version of `@ai_str` -> `@aai_str` to avoid blocking the REPL, eg, `aai"Say hi but slowly!"gpt4` (similarly `@ai!_str` -> `@aai!_str` for multi-turn conversations).
+> If you use a reasoning model, you can use async version of `@ai_str` -> `@aai_str` to avoid blocking the REPL, eg, `aai"Say hi but slowly!"gpta` (similarly `@ai!_str` -> `@aai!_str` for multi-turn conversations).
 
 For more practical examples, see the `examples/` folder and the [Advanced Examples](#advanced-examples) section below.
 
@@ -151,7 +151,7 @@ but they differ in purpose:
 - `aitools` is designed for agentic workflows with a mix of tool calls and user inputs. It can work with simple functions and execute them.
 - `aiclassify` is designed to classify the input text into (or simply respond within) a set of discrete `choices` provided by the user. It can be very useful as an LLM Judge or a router for RAG systems, as it uses the "logit bias trick" and generates exactly 1 token. It returns `AIMessage` with field `:content`. Decoded `:content` is one of the provided `choices`, or `nothing` if the reply cannot be decoded (for example, an out-of-range index)
 - `aiscan` is for working with images and vision-enabled models (as an input), but it returns `AIMessage` with field `:content` containing the generated text (eg, `ans.content isa AbstractString`) similar to `aigenerate`.
-- `aiimage` is for generating images (eg, with OpenAI DALL-E 3). It returns a `DataMessage`, where the field `:content` might contain either the URL to download the image from or the Base64-encoded image depending on the user-provided kwarg `api_kwargs.response_format`.
+- `aiimage` generates images with OpenAI GPT Image. The returned `DataMessage` contains the Base64-encoded image in `msg.content[:b64_json]`.
 - `aitemplates` is a helper function to discover available templates and see their details (eg, `aitemplates("some keyword")` or `aitemplates(:AssistantAsk)`)
 
 If you're using a known `model`, you do NOT need to provide a `schema` (the first argument).
@@ -304,18 +304,18 @@ responses = asyncmap(aigenerate, prompts)
 
 ### Model Aliases
 
-Certain tasks require more powerful models. All user-facing functions have a keyword argument `model` that can be used to specify the model to be used. For example, you can use `model = "gpt-4-1106-preview"` to use the latest GPT-4 Turbo model. However, no one wants to type that!
+Use the `model` keyword to select a model by its API ID, such as `model = "gpt-6.3-astra"`, or by a registered alias.
 
-We offer a set of model aliases (eg, "gpt3", "gpt4", "gpt4t" -> the above GPT-4 Turbo, etc.) that can be used instead. 
+For example, `gpta` selects GPT-6.3 Astra and `gpt54m` selects GPT-5.4 mini.
 
 Each `ai...` call first looks up the provided model name in the dictionary `PromptingTools.MODEL_ALIASES`, so you can easily extend with your own aliases! 
 
 ```julia
 const PT = PromptingTools
-PT.MODEL_ALIASES["gpt4t"] = "gpt-4-1106-preview"
+PT.MODEL_ALIASES["myastra"] = "gpt-6.3-astra"
 ```
 
-These aliases also can be used as flags in the `@ai_str` macro, eg, `ai"What is the capital of France?"gpt4t` (GPT-4 Turbo has a knowledge cut-off in April 2023, so it's useful for more contemporary questions).
+Use model aliases as flags in the `@ai_str` macro, for example `ai"What is the capital of France?"gpta`.
 
 ### Embeddings
 
@@ -348,7 +348,7 @@ aiclassify("Is two plus two four?")
 System prompts and higher-quality models can be used for more complex tasks, including knowing when to defer to a human:
 
 ```julia
-aiclassify(:JudgeIsItTrue; it = "Is two plus three a vegetable on Mars?", model = "gpt4t") 
+aiclassify(:JudgeIsItTrue; it = "Is two plus three a vegetable on Mars?", model = "gpt4om")
 # unknown
 ```
 
@@ -433,7 +433,7 @@ With the `aiscan` function, you can interact with images as if they were text.
 
 You can simply describe a provided image:
 ```julia
-msg = aiscan("Describe the image"; image_path="julia.png", model="gpt4v")
+msg = aiscan("Describe the image"; image_path="julia.png", model="gpt4om")
 # [ Info: Tokens: 1141 @ Cost: \$0.0117 in 2.2 seconds
 # AIMessage("The image shows a logo consisting of the word "julia" written in lowercase")
 ```
@@ -444,7 +444,7 @@ Let's transcribe some SQL code from a screenshot (no more re-typing!), we use a 
 ```julia
 # Screenshot of some SQL code
 image_url = "https://www.sqlservercentral.com/wp-content/uploads/legacy/8755f69180b7ac7ee76a69ae68ec36872a116ad4/24622.png"
-msg = aiscan(:OCRTask; image_url, model="gpt4v", task="Transcribe the SQL code in the image.", api_kwargs=(; max_tokens=2500))
+msg = aiscan(:OCRTask; image_url, model="gpt4om", task="Transcribe the SQL code in the image.", api_kwargs=(; max_tokens=2500))
 
 # [ Info: Tokens: 362 @ Cost: \$0.0045 in 2.5 seconds
 # AIMessage("```sql
@@ -468,7 +468,7 @@ This module offers "lazy" counterparts to the `ai...` functions, so you can use 
 
 For example:
 ```julia
-out = AIGenerate("Say hi!"; model="gpt4t")
+out = AIGenerate("Say hi!"; model="gpt54m")
 run!(out)
 ```
 
@@ -599,21 +599,21 @@ PromptingTools.jl supports OpenAI's **Responses API** (`/responses` endpoint) in
 - **Server-side state management**: No need to send full conversation history with each request
 - **Better cache utilization**: 40-80% improved cache hits, reducing latency and costs
 - **Built-in tools**: Native web search, file search, and code interpreter without round-trips
-- **Reasoning model support**: Better preservation of reasoning traces for models like o1, o3, and GPT-5
+- **Reasoning model support**: Better preservation of reasoning traces for models such as GPT-6.2 Sol
 - **Multimodal-first design**: Text, images, and tools as first-class citizens
 
 ```julia
 # Use the Responses API with any compatible model
 schema = OpenAIResponseSchema()
-msg = aigenerate(schema, "What is Julia?"; model="gpt-5-mini")
+msg = aigenerate(schema, "What is Julia?"; model="gpt-6.2-sol")
 
 # Enable web search (built-in tool)
 msg = aigenerate(schema, "What are the latest Julia releases?";
-    model="gpt-5-mini", enable_websearch=true)
+    model="gpt-6.2-sol", enable_websearch=true)
 
 # With reasoning enabled (for reasoning models)
 msg = aigenerate(schema, "Solve: What is 15% of 80?";
-    model="o3-mini",
+    model="gpt-6.2-sol",
     api_kwargs = (reasoning = Dict("effort" => "medium", "summary" => "auto"),))
 
 # Access reasoning summary
@@ -621,11 +621,11 @@ println(msg.extras[:reasoning_content])
 
 # Continue conversations using previous_response_id
 msg2 = aigenerate(schema, "Tell me more";
-    model="gpt-5-mini", previous_response_id=msg.extras[:response_id])
+    model="gpt-6.2-sol", previous_response_id=msg.extras[:response_id])
 
 # Streaming responses
 msg = aigenerate(schema, "Count from 1 to 10, one number per line.";
-    model = "gpt-5-mini",
+    model = "gpt-6.2-sol",
     streamcallback = stdout,
     verbose = false)
 ```
@@ -641,11 +641,11 @@ See the [FAQ](https://svilupp.github.io/PromptingTools.jl/dev/frequently_asked_q
 Make sure the `ANTHROPIC_API_KEY` environment variable is set to your API key.
 
 ```julia
-# cladeuh is alias for Claude 3 Haiku
+# Claude Haiku 5.5
 ai"Say hi!"claudeh
 ```
 
-Preset model aliases are `claudeo`, `claudes`, and `claudeh`, for Claude 3 Opus, Sonnet, and Haiku, respectively.
+The aliases `claudeo`, `claudes`, `claudeh`, and `claudef` select Claude Opus 5.5, Sonnet 5.5, Haiku 5.5, and Fable 5.2, respectively.
 
 The corresponding schema is `AnthropicSchema`.
 
@@ -653,10 +653,10 @@ There are several prompt templates with `XML` in the name, suggesting that they 
 Find them with `aitemplates("XML")`.
 
 ```julia
-# cladeo is alias for Claude 3 Opus
+# Claude Opus 5.5
 msg = aigenerate(
     :JuliaExpertAskXML, ask = "How to write a function to convert Date to Millisecond?",
-    model = "cladeo")
+    model = "claudeo")
 ```
 
 

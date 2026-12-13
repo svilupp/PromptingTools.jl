@@ -206,17 +206,17 @@ end
     msg = AIMessage(; content = "", tokens = (1000, 2000))
     cost = call_cost(msg, "unknown_model")
     @test cost == 0.0
-    @test call_cost(msg, "gpt-3.5-turbo") ≈ 1000 * 0.5e-6 + 1.5e-6 * 2000
+    @test call_cost(msg, "gpt-5.4-mini") ≈ 1000 * 0.75e-6 + 4.5e-6 * 2000
 
     # Test vector - same message, count once
-    @test call_cost([msg, msg], "gpt-3.5-turbo") ≈ (1000 * 0.5e-6 + 1.5e-6 * 2000)
+    @test call_cost([msg, msg], "gpt-5.4-mini") ≈ (1000 * 0.75e-6 + 4.5e-6 * 2000)
     msg2 = AIMessage(; content = "", tokens = (1000, 2000))
-    @test call_cost([msg, msg2], "gpt-3.5-turbo") ≈ (1000 * 0.5e-6 + 1.5e-6 * 2000) * 2
+    @test call_cost([msg, msg2], "gpt-5.4-mini") ≈ (1000 * 0.75e-6 + 4.5e-6 * 2000) * 2
 
     msg = DataMessage(; content = nothing, tokens = (1000, 1000))
     cost = call_cost(msg, "unknown_model")
     @test cost == 0.0
-    @test call_cost(msg, "gpt-3.5-turbo") ≈ 1000 * 0.5e-6 + 1.5e-6 * 1000
+    @test call_cost(msg, "gpt-5.4-mini") ≈ 1000 * 0.75e-6 + 4.5e-6 * 1000
 
     # From message
     msg = DataMessage(; content = nothing, tokens = (-1, -1), cost = 1.0)
@@ -262,20 +262,20 @@ end
 
     # Returns a string with a cost
     msg = AIMessage(; content = "", tokens = (1000, 5000), elapsed = 5.0)
-    expected_output = "Tokens: 6000 @ Cost: \$0.008 in 5.0 seconds"
-    @test _report_stats(msg, "gpt-3.5-turbo") == expected_output
+    expected_output = "Tokens: 6000 @ Cost: \$0.0232 in 5.0 seconds"
+    @test _report_stats(msg, "gpt-5.4-mini") == expected_output
 
     # Add extra metadata
     msg = AIMessage(; content = "", tokens = (1000, 5000), elapsed = 5.0,
         extras = Dict{Symbol, Any}(
             :cache_read_input_tokens => 100, :cache_creation_input_tokens => 200))
-    expected_output = "Tokens: 6000 @ Cost: \$0.008 in 5.0 seconds (Metadata: cache_read_input_tokens => 100, cache_creation_input_tokens => 200)"
-    @test _report_stats(msg, "gpt-3.5-turbo") == expected_output
+    expected_output = "Tokens: 6000 @ Cost: \$0.0232 in 5.0 seconds (Metadata: cache_read_input_tokens => 100, cache_creation_input_tokens => 200)"
+    @test _report_stats(msg, "gpt-5.4-mini") == expected_output
     # Test with extra key that has no numeric value
     msg = AIMessage(; content = "", tokens = (1000, 5000), elapsed = 5.0,
         extras = Dict{Symbol, Any}(:extra_key1 => "value1"))
-    expected_output = "Tokens: 6000 @ Cost: \$0.008 in 5.0 seconds (Metadata: extra_key1)"
-    @test _report_stats(msg, "gpt-3.5-turbo") == expected_output
+    expected_output = "Tokens: 6000 @ Cost: \$0.0232 in 5.0 seconds (Metadata: extra_key1)"
+    @test _report_stats(msg, "gpt-5.4-mini") == expected_output
 end
 
 @testset "_string_to_vector" begin

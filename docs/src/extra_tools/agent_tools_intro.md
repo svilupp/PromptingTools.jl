@@ -36,7 +36,7 @@ Or said differently, the `AICall` struct and all its flavors (`AIGenerate`, ...)
 
 We need to switch from `aigenerate` to `AIGenerate` to get the lazy version of the function. 
 ```julia
-output = AIGenerate("Say hi!"; model="gpt4t") |> run!
+output = AIGenerate("Say hi!"; model="gpt54m") |> run!
 ```
 
 How is it useful? We can use the same "inputs" for repeated calls, eg, when we want to validate 

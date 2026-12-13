@@ -212,7 +212,7 @@ Logic:
 # Example
 ```julia
 wrap_schema = PT.TracerSchema(PT.OpenAISchema())
-msg = aigenerate(wrap_schema, "Say hi!"; model = "gpt4t")
+msg = aigenerate(wrap_schema, "Say hi!"; model = "gpt54m")
 msg isa TracerMessage # true
 msg.content # access content like if it was the message
 PT.pprint(msg) # pretty-print the message
@@ -221,7 +221,7 @@ PT.pprint(msg) # pretty-print the message
 It works on a vector of messages and converts only the non-tracer ones, eg,
 ```julia
 wrap_schema = PT.TracerSchema(PT.OpenAISchema())
-conv = aigenerate(wrap_schema, "Say hi!"; model = "gpt4t", return_all = true)
+conv = aigenerate(wrap_schema, "Say hi!"; model = "gpt54m", return_all = true)
 all(PT.istracermessage, conv) #true
 ```
 """
