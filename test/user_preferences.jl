@@ -182,11 +182,12 @@ end
         source = dirname(dirname(pathof(PT)))
         project = "[deps]\nPromptingTools = \"670122d1-24a8-4d70-bfce-740807c42192\"\n"
         write(joinpath(dir, "Project.toml"), project)
+        load_path = join(("@", "@stdlib"), Sys.iswindows() ? ';' : ':')
         setup = "using Pkg; Pkg.offline(true); Pkg.develop(path=" * repr(source) *
                 "); Pkg.instantiate()"
         run(addenv(
             `$(Base.julia_cmd()) --startup-file=no --compiled-modules=no --project=$dir -e $setup`,
-            "JULIA_PKG_PRECOMPILE_AUTO" => "0"))
+            "JULIA_PKG_PRECOMPILE_AUTO" => "0", "JULIA_LOAD_PATH" => load_path))
         configure = raw"""
         using PromptingTools, Test
         const PT = PromptingTools
@@ -241,7 +242,10 @@ end
         @test PromptingTools.PROMPT_SCHEMA isa PromptingTools.OpenAISchema
         """
         for script in (configure, verify, restart)
-            @test success(`$(Base.julia_cmd()) --startup-file=no --compiled-modules=no --project=$dir -e $script`)
+            cmd = addenv(
+                `$(Base.julia_cmd()) --startup-file=no --compiled-modules=no --project=$dir -e $script`,
+                "JULIA_LOAD_PATH" => load_path)
+            @test success(run(ignorestatus(cmd)))
         end
     end
 end

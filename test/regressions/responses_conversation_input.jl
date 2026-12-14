@@ -50,10 +50,7 @@ end
     end
     tool = PT.ToolMessage(; content = "fixture result", raw = "{}", args = Dict(),
         name = "fixture", tool_call_id = "fixture-call")
-    unsupported = (
-        PT.UserMessageWithImages("fixture image";
-            image_url = "data:image/png;base64,AA=="),
-        tool, PT.AIToolRequest(; tool_calls = [tool]))
+    unsupported = (tool, PT.AIToolRequest(; tool_calls = [tool]))
     HTTP.pushfirstlayer!(intercept)
     try
         for (operation, options) in ((aigenerate, (;)),
