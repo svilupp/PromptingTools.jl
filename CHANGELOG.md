@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.96.0]
+
 ### Added
 - Register current OpenAI GPT-6 and GPT Image 2.6 models, Claude Fable 5.2 and Haiku 5.5, and Gemini 4 Carbon, Neon, and Hydrogen.
 
