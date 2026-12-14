@@ -138,14 +138,14 @@ Lazy AI calls and self-healing mechanisms unlock much more robust and useful LLM
 using PromptingTools
 const PT = PromptingTools
 
-# Let's say this is our ask
+# The default is GPT-6 Luna, which uses the Responses API for generation.
 msg = aigenerate(:AssistantAsk; ask="What is the capital of France?")
 
-# it is effectively the same as:
-msg = aigenerate(PT.OpenAISchema(), PT.AITemplate(:AssistantAsk); ask="What is the capital of France?", model="gpt3t")
+# Select Chat Completions for the walkthrough below.
+msg = aigenerate(PT.OpenAISchema(), PT.AITemplate(:AssistantAsk); ask="What is the capital of France?", model="gpt54m")
 ```
 
-There is no `model` provided, so we use the default `PT.MODEL_CHAT` (effectively GPT-4o-mini). Then we look it up in `PT.MDOEL_REGISTRY` and use the associated schema for it (`OpenAISchema` in this case).
+When you omit the model and schema, PromptingTools looks up `PT.MODEL_CHAT` in `PT.MODEL_REGISTRY` and uses the registered schema for generation. An explicit schema selects the endpoint for that call.
 
 The next step is to render the template, replace the placeholders and render it for the OpenAI model.
 

@@ -631,8 +631,8 @@ msg = aigenerate(schema, "Count from 1 to 10, one number per line.";
 ```
 
 **When to use which API:**
-- **Chat Completions API** (default): Straightforward conversations, established integrations, maximum compatibility
-- **Responses API**: Complex agent workflows, tool use, reasoning models, state-heavy applications
+- **Chat Completions API**: Straightforward conversations and established integrations
+- **Responses API**: Default route for generation with GPT-6 Luna. Supports built-in tools, reasoning, and server-side conversation state.
 
 See the [FAQ](https://svilupp.github.io/PromptingTools.jl/dev/frequently_asked_questions/#Why-use-the-Responses-API-instead-of-Chat-Completions?) for more details.
 

@@ -50,7 +50,7 @@ relevant variables into your current namespace.
 
 ## Quick Start with `@ai_str`
 
-The easiest start is the `@ai_str` macro. Simply type `ai"your prompt"` and you will get a response from the default model selected by the `MODEL_CHAT` preference.
+The easiest start is the `@ai_str` macro. Type `ai"your prompt"` to get a response from GPT-6 Luna. Set the `MODEL_CHAT` preference to choose a different default model.
 
 ```julia
 ai"What is the capital of France?"

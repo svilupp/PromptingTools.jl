@@ -190,6 +190,8 @@ end
         configure = raw"""
         using PromptingTools, Test
         const PT = PromptingTools
+        @test PT.MODEL_CHAT == "gpt-6-luna"
+        @test PT.MODEL_REGISTRY[PT.MODEL_CHAT].schema isa PT.OpenAIResponseSchema
         PT.set_preferences!("MODEL_CHAT" => "valid-before", "MAX_HISTORY_LENGTH" => 7,
             "OPENAI_API_KEY" => "fixture-key")
         path = joinpath(dirname(Base.active_project()), "LocalPreferences.toml")

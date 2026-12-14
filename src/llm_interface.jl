@@ -541,10 +541,19 @@ end
 global PROMPT_SCHEMA::AbstractPromptSchema = @load_preference("PROMPT_SCHEMA",
     default="OpenAISchema") |> x -> getproperty(@__MODULE__, Symbol(x))()
 
+# Luna uses Responses for generation and extraction, and also supports the
+# Chat Completions operations that have no equivalent in our Responses schema.
+function _luna_chat_schema(spec)
+    return spec.schema isa OpenAIResponseSchema && spec.name == "gpt-6-luna" ?
+           OpenAISchema() : spec.schema
+end
+
 function aigenerate(prompt; model = MODEL_CHAT, kwargs...)
     global MODEL_REGISTRY
     # first look up the model schema in the model registry; otherwise, use the default schema PROMPT_SCHEMA
-    schema = get(MODEL_REGISTRY, model, (; schema = PROMPT_SCHEMA)).schema
+    spec = get(MODEL_REGISTRY, model, (; schema = PROMPT_SCHEMA, name = model))
+    api_kwargs = get(kwargs, :api_kwargs, NamedTuple())
+    schema = haskey(api_kwargs, :n) ? _luna_chat_schema(spec) : spec.schema
     aigenerate(schema, prompt; model, kwargs...)
 end
 function aiembed(doc_or_docs, args...; model = MODEL_EMBEDDING, kwargs...)
@@ -553,21 +562,25 @@ function aiembed(doc_or_docs, args...; model = MODEL_EMBEDDING, kwargs...)
     aiembed(schema, doc_or_docs, args...; model, kwargs...)
 end
 function aiclassify(prompt; model = MODEL_CHAT, kwargs...)
-    global MODEL_REGISTRY
-    schema = get(MODEL_REGISTRY, model, (; schema = PROMPT_SCHEMA)).schema
+    spec = get(MODEL_REGISTRY, model, (; schema = PROMPT_SCHEMA, name = model))
+    schema = _luna_chat_schema(spec)
     aiclassify(schema, prompt; model, kwargs...)
 end
 function aiextract(prompt; model = MODEL_CHAT, kwargs...)
-    global MODEL_REGISTRY
-    schema = get(MODEL_REGISTRY, model, (; schema = PROMPT_SCHEMA)).schema
+    spec = get(MODEL_REGISTRY, model, (; schema = PROMPT_SCHEMA, name = model))
+    chat_extraction = get(kwargs, :return_type, nothing) isa Vector ||
+                      get(kwargs, :json_mode, nothing) === true
+    schema = chat_extraction ? _luna_chat_schema(spec) : spec.schema
     aiextract(schema, prompt; model, kwargs...)
 end
 function aitools(prompt; model = MODEL_CHAT, kwargs...)
-    schema = get(MODEL_REGISTRY, model, (; schema = PROMPT_SCHEMA)).schema
+    spec = get(MODEL_REGISTRY, model, (; schema = PROMPT_SCHEMA, name = model))
+    schema = _luna_chat_schema(spec)
     aitools(schema, prompt; model, kwargs...)
 end
 function aiscan(prompt; model = MODEL_CHAT, kwargs...)
-    schema = get(MODEL_REGISTRY, model, (; schema = PROMPT_SCHEMA)).schema
+    spec = get(MODEL_REGISTRY, model, (; schema = PROMPT_SCHEMA, name = model))
+    schema = _luna_chat_schema(spec)
     aiscan(schema, prompt; model, kwargs...)
 end
 function aiimage(prompt; model = MODEL_IMAGE_GENERATION, kwargs...)
