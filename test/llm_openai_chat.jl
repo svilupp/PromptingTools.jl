@@ -444,14 +444,14 @@ end
         AIMessage,
         mock_choice,
         mock_response;
-        model_id = "gpt4t")
+        model_id = "gpt54m")
     @test msg isa AIMessage
     @test msg.content == "Hello!"
     @test msg.tokens == (2, 1)
     @test msg.log_prob ≈ -0.9
     @test msg.finish_reason == "stop"
     @test msg.sample_id == nothing
-    @test msg.cost == call_cost(2, 1, "gpt4t")
+    @test msg.cost == call_cost(2, 1, "gpt54m")
 
     ## CamelCase usage keys
     mock_response2 = (;
@@ -462,7 +462,7 @@ end
         AIMessage,
         mock_choice,
         mock_response2;
-        model_id = "gpt4t")
+        model_id = "gpt54m")
     @test msg.tokens == (2, 1)
 
     # Test without logprobs
@@ -508,7 +508,7 @@ end
         DataMessage,
         mock_choice,
         mock_response;
-        model_id = "gpt4t")
+        model_id = "gpt54m")
 
     # Test with valid logprobs
     msg = response_to_message(OpenAISchema(),
@@ -516,14 +516,14 @@ end
         mock_choice,
         mock_response;
         tool_map,
-        model_id = "gpt4t")
+        model_id = "gpt54m")
     @test msg isa DataMessage
     @test msg.content == RandomType1235(1)
     @test msg.tokens == (2, 1)
     @test msg.log_prob ≈ -0.9
     @test msg.finish_reason == "stop"
     @test msg.sample_id == nothing
-    @test msg.cost == call_cost(2, 1, "gpt4t")
+    @test msg.cost == call_cost(2, 1, "gpt54m")
 
     # Test without logprobs
     choice = deepcopy(mock_choice)
@@ -678,7 +678,7 @@ end
     @test schema1.inputs ==
           [Dict("role" => "system", "content" => "Act as a helpful AI assistant")
            Dict("role" => "user", "content" => "Hello World")]
-    @test schema1.model_id == "gpt-5-mini"
+    @test schema1.model_id == PT.MODEL_CHAT
 
     # Test different input combinations and different prompts
     schema2 = TestEchoOpenAISchema(; response, status = 200)
@@ -698,7 +698,7 @@ end
     @test schema1.inputs ==
           [Dict("role" => "system", "content" => "Act as a helpful AI assistant")
            Dict("role" => "user", "content" => "Hello World")]
-    @test schema2.model_id == "gpt-4"
+    @test schema2.model_id == "gpt-4.1-2025-04-14"
 
     ## Test multiple samples
     response = Dict(
@@ -750,7 +750,7 @@ end
         elapsed = msg.elapsed)
     @test msg == expected_output
     @test schema2.inputs == ["Hello World", "Hello back"]
-    @test schema2.model_id == "gpt-4" # not possible - just an example
+    @test schema2.model_id == "gpt-4.1-2025-04-14" # not possible - just an example
     msg = aiembed(schema2, view(["Hello World", "Hello back"], :),
         model = "gpt4", http_kwargs = (; verbose = 3), api_kwargs = (; temperature = 0))
     expected_output = DataMessage(;
@@ -761,7 +761,7 @@ end
         elapsed = msg.elapsed)
     @test msg == expected_output
     @test schema2.inputs == ["Hello World", "Hello back"]
-    @test schema2.model_id == "gpt-4" # not possible - just an example
+    @test schema2.model_id == "gpt-4.1-2025-04-14" # not possible - just an example
 end
 
 @testset "pick_tokenizer" begin
@@ -1301,6 +1301,14 @@ end
     @test msg == expected_output
     @test schema1.inputs == "Hello World"
     @test schema1.model_id == MODEL_IMAGE_GENERATION
+
+    image = Dict(:b64_json => "aW1hZ2U=")
+    response = Dict(:data => [image], :usage => Dict(:input_tokens => 40, :output_tokens => 200))
+    schema_image = TestEchoOpenAISchema(; response, status = 200)
+    msg = aiimage(schema_image, "Hello World"; model = "gpt-image-2.6-flare", verbose = false)
+    @test msg.content == image
+    @test msg.tokens == (40, 200)
+    @test msg.cost ≈ 40 * 5e-6 + 200 * 30e-6
 
     # Test different inputs
     msg = aiimage(schema1, :AssistantAsk; model = "banana")

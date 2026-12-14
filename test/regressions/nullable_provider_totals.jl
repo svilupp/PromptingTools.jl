@@ -37,7 +37,7 @@
 end
 
 @testset "Provider usage shape takes precedence over the model name" begin
-    model = "claude-sonnet-4-20250514"
+    model = "claude-sonnet-4-6"
     wire = (; response = Dict(:usage => Dict(:prompt_tokens => 100, :completion_tokens => 50,
         :prompt_tokens_details => Dict(:cached_tokens => 80))))
     compatible = extract_usage(OpenAISchema(), wire; model_id = model)

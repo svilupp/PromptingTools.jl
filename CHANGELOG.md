@@ -6,7 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.96.0]
+
 ### Added
+- Register current OpenAI GPT-6 and GPT Image 2.6 models, Claude Fable 5.2 and Haiku 5.5, and Gemini 4 Carbon, Neon, and Hydrogen.
+
+### Changed
+- Use GPT-6 Luna as the default chat model and GPT Image 2.6 Flare as the default image model. Update the OpenAI, Claude, and Gemini shortcuts to current endpoints.
+
+### Removed
+- Prune retired endpoints and older model families from the OpenAI, Anthropic, and Gemini registry entries.
 
 ### Fixed
 - Split traced agent response batches into independently selectable samples within the admitted generation budget, preserving past replies when run IDs repeat.

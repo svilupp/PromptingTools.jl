@@ -22,6 +22,18 @@ function OpenAI.auth_header(provider::AbstractCustomProvider, api_key::AbstractS
             provider.api_version),
         api_key)
 end
+
+function _luna_chat_kwargs(kwargs)
+    # Chat Completions only supports Luna tool calls and sampling without reasoning.
+    api_kwargs = merge((; reasoning_effort = "none"), (; kwargs...))
+    if haskey(api_kwargs, :max_tokens)
+        max_completion_tokens = get(api_kwargs, :max_completion_tokens, api_kwargs.max_tokens)
+        api_kwargs = merge(Base.structdiff(api_kwargs, (; max_tokens = nothing)),
+            (; max_completion_tokens))
+    end
+    return api_kwargs
+end
+
 ## Extend OpenAI create_chat to allow for testing/debugging
 # Default passthrough
 function OpenAI.create_chat(schema::AbstractOpenAISchema,
@@ -32,6 +44,9 @@ function OpenAI.create_chat(schema::AbstractOpenAISchema,
         streamcallback::Any = nothing,
         kwargs...)
     api_key = !isempty(api_key) ? api_key : OPENAI_API_KEY
+    if schema isa OpenAISchema && model == "gpt-6-luna"
+        kwargs = _luna_chat_kwargs(kwargs)
+    end
     if !isnothing(streamcallback)
         ## Take over from OpenAI.jl
         url = OpenAI.build_url(OpenAI.DEFAULT_PROVIDER, "chat/completions")

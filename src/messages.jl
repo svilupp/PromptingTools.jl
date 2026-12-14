@@ -543,7 +543,7 @@ Useful methods: `pprint` (pretty prints the underlying message), `unwrap` (to ge
 # Example
 ```julia
 wrap_schema = PT.TracerSchema(PT.OpenAISchema())
-msg = aigenerate(wrap_schema, "Say hi!"; model = "gpt4t")
+msg = aigenerate(wrap_schema, "Say hi!"; model = "gpt54m")
 msg # isa TracerMessage
 msg.content # access content like if it was the message
 ```

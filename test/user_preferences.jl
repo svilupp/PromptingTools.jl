@@ -71,13 +71,13 @@ end
 @testset "ModelRegistry" begin
     # Assuming MODEL_REGISTRY is a Dict accessible for testing
     # Test for Normal Registration
-    register_model!(; name = "gpt-5",
+    register_model!(; name = "test-model-overwrite",
         schema = OllamaManagedSchema(),
         cost_of_token_prompt = 0.1,
         cost_of_token_generation = 0.1,
         description = "Test model")
-    @test MODEL_REGISTRY["gpt-5"].schema == OllamaManagedSchema()
-    @test MODEL_REGISTRY["gpt-5"].description == "Test model"
+    @test MODEL_REGISTRY["test-model-overwrite"].schema == OllamaManagedSchema()
+    @test MODEL_REGISTRY["test-model-overwrite"].description == "Test model"
 
     # Manual registry
     new_spec = ModelSpec("gpt-new", OpenAISchema(), 0.001, 0.002, "New model description")
@@ -85,12 +85,12 @@ end
     @test MODEL_REGISTRY["gpt-new"].name == "gpt-new"
 
     # Test for Default Argument Usage
-    register_model!(name = "gpt-5-mini")
-    @test MODEL_REGISTRY["gpt-5-mini"].schema === nothing
-    @test MODEL_REGISTRY["gpt-5-mini"].description == ""
+    register_model!(name = "test-model-defaults")
+    @test MODEL_REGISTRY["test-model-defaults"].schema === nothing
+    @test MODEL_REGISTRY["test-model-defaults"].description == ""
 
     # Test for Model Overwriting Warning
-    @test_logs (:warn, "Model `gpt-5` already registered! It will be overwritten.") register_model!(name = "gpt-5")
+    @test_logs (:warn, "Model `test-model-overwrite` already registered! It will be overwritten.") register_model!(name = "test-model-overwrite")
 
     # Test for Registry Update
     original_count = length(MODEL_REGISTRY.registry)
@@ -99,15 +99,15 @@ end
     @test length(MODEL_REGISTRY.registry) == original_count + 1
 
     # Test for Correct Alias Access
-    @test MODEL_ALIASES["gpt3"] == "gpt-3.5-turbo"
+    @test MODEL_ALIASES["gpt54m"] == "gpt-5.4-mini"
 
     # Test for Adding New Alias
-    MODEL_ALIASES["new-alias"] = "gpt-3.5-turbo"
-    @test MODEL_ALIASES["new-alias"] == "gpt-3.5-turbo"
-    @test MODEL_REGISTRY["new-alias"].name == "gpt-3.5-turbo"
+    MODEL_ALIASES["new-alias"] = "gpt-5.4-mini"
+    @test MODEL_ALIASES["new-alias"] == "gpt-5.4-mini"
+    @test MODEL_REGISTRY["new-alias"].name == "gpt-5.4-mini"
 
     # Test for Correct Model Access by Full Name
-    @test MODEL_REGISTRY["gpt-3.5-turbo"].name == "gpt-3.5-turbo"
+    @test MODEL_REGISTRY["gpt-5.4-mini"].name == "gpt-5.4-mini"
 
     # Test for Non-Existent Alias
     @test_throws KeyError MODEL_ALIASES["nonexistent"]
@@ -182,14 +182,17 @@ end
         source = dirname(dirname(pathof(PT)))
         project = "[deps]\nPromptingTools = \"670122d1-24a8-4d70-bfce-740807c42192\"\n"
         write(joinpath(dir, "Project.toml"), project)
+        load_path = join(("@", "@stdlib"), Sys.iswindows() ? ';' : ':')
         setup = "using Pkg; Pkg.offline(true); Pkg.develop(path=" * repr(source) *
                 "); Pkg.instantiate()"
         run(addenv(
             `$(Base.julia_cmd()) --startup-file=no --compiled-modules=no --project=$dir -e $setup`,
-            "JULIA_PKG_PRECOMPILE_AUTO" => "0"))
+            "JULIA_PKG_PRECOMPILE_AUTO" => "0", "JULIA_LOAD_PATH" => load_path))
         configure = raw"""
         using PromptingTools, Test
         const PT = PromptingTools
+        @test PT.MODEL_CHAT == "gpt-6-luna"
+        @test PT.MODEL_REGISTRY[PT.MODEL_CHAT].schema isa PT.OpenAIResponseSchema
         PT.set_preferences!("MODEL_CHAT" => "valid-before", "MAX_HISTORY_LENGTH" => 7,
             "OPENAI_API_KEY" => "fixture-key")
         path = joinpath(dirname(Base.active_project()), "LocalPreferences.toml")
@@ -239,7 +242,30 @@ end
         @test PromptingTools.PROMPT_SCHEMA isa PromptingTools.OpenAISchema
         """
         for script in (configure, verify, restart)
-            @test success(`$(Base.julia_cmd()) --startup-file=no --compiled-modules=no --project=$dir -e $script`)
+            cmd = addenv(
+                `$(Base.julia_cmd()) --startup-file=no --compiled-modules=no --project=$dir -e $script`,
+                "JULIA_LOAD_PATH" => load_path)
+            @test success(run(ignorestatus(cmd)))
         end
+    end
+end
+
+@testset "Provider aliases resolve to current registered models" begin
+    for (alias, model, schema) in (
+        ("gpta", "gpt-6.3-astra", PT.OpenAIResponseSchema),
+        ("gpt", "gpt-6.2-sol", PT.OpenAIResponseSchema),
+        ("gptt", "gpt-6.1-terra", PT.OpenAIResponseSchema),
+        ("claudef", "claude-fable-5-2", PT.AnthropicSchema),
+        ("claudeh", "claude-haiku-5-5", PT.AnthropicSchema),
+        ("gemp", "gemini-4-carbon", PT.GoogleOpenAISchema),
+        ("gem4n", "gemini-4-neon", PT.GoogleOpenAISchema),
+        ("gemini", "gemini-4-hydrogen", PT.GoogleOpenAISchema))
+        spec = PT.MODEL_REGISTRY[alias]
+        @test spec.name == model
+        @test spec.schema isa schema
+    end
+    for retired in ("gpt-3.5-turbo", "gpt-5-mini", "dall-e-3", "claude-3-7-sonnet-latest",
+        "gemini-1.5-pro-latest", "gemini-2.0-flash", "gemini-3.7-flash")
+        @test !haskey(PT.MODEL_REGISTRY, retired)
     end
 end

@@ -375,11 +375,14 @@ function _extract_handlebar_variables(vect::Vector{Dict{String, <:AbstractString
     unique([_extract_handlebar_variables(v) for d in vect for (k, v) in d if k == "text"])
 end
 
-function _context_rates(model, prompt_tokens, input_rate, output_rate)
+function _context_rates(model, prompt_tokens, input_rate, output_rate; cache_write = 0)
     resolved = get(MODEL_ALIASES, model, model)
     if prompt_tokens > 272_000 &&
-       resolved in ("gpt-6-sol", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-luna")
+       resolved in ("gpt-6-sol", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-luna",
+           "gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra")
         return 2 * input_rate, 1.5 * output_rate
+    elseif resolved == "claude-haiku-5-5" && prompt_tokens + cache_write > 100_000
+        return 5 * input_rate, 5 * output_rate
     end
     return input_rate, output_rate
 end
@@ -519,14 +522,24 @@ const CACHE_DISCOUNTS = Dict{
     "gpt-4.1" => (read_discount = 0.5, write_premium = 0.0),
     # OpenAI GPT-5 family (90% read discount)
     "gpt-5" => (read_discount = 0.9, write_premium = 0.0),
+    "gpt-5.4-mini" => (read_discount = 0.9, write_premium = 0.0),
     "chat-latest" => (read_discount = 0.9, write_premium = 0.0),
     # Verified model-specific rates take precedence over provider defaults.
     "gpt-6-sol" => (read_discount = 0.9, write_premium = 0.25),
     "gpt-6.1-sol" => (read_discount = 0.95, write_premium = 0.25),
     "gpt-6-astra" => (read_discount = 0.9, write_premium = 0.25),
     "gpt-6-luna" => (read_discount = 0.9, write_premium = 0.25),
+    "gpt-6.1-terra" => (read_discount = 0.95, write_premium = 0.25),
+    "gpt-6.2-astra" => (read_discount = 0.95, write_premium = 0.25),
+    "gpt-6.2-sol" => (read_discount = 0.95, write_premium = 0.25),
+    "gpt-6.3-astra" => (read_discount = 0.95, write_premium = 0.25),
     "claude-opus-5-5" => (read_discount = 0.95, write_premium = 0.25),
+    "claude-sonnet-5-5" => (read_discount = 0.95, write_premium = 0.25),
     "claude-fable-5-1" => (read_discount = 0.975, write_premium = 0.25),
+    "claude-fable-5-2" => (read_discount = 0.975, write_premium = 0.25),
+    "gemini-4-carbon" => (read_discount = 0.95, write_premium = 0.0),
+    "gemini-4-neon" => (read_discount = 0.95, write_premium = 0.0),
+    "gemini-4-hydrogen" => (read_discount = 0.95, write_premium = 0.0),
     # OpenAI o1/o3 family (50% read discount)
     "o1" => (read_discount = 0.5, write_premium = 0.0),
     "o3" => (read_discount = 0.5, write_premium = 0.0),
@@ -573,7 +586,7 @@ function call_cost_with_cache(
             (; cost_of_token_generation = 0.0)).cost_of_token_generation)
     discounts = get_cache_discounts(model)
     cost_of_token_prompt, cost_of_token_generation = _context_rates(model, input_tokens,
-        cost_of_token_prompt, cost_of_token_generation)
+        cost_of_token_prompt, cost_of_token_generation; cache_write)
 
     # Regular input cost (excluding cached tokens)
     regular_input = max(0, input_tokens - cache_read)

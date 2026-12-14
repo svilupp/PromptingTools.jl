@@ -1,5 +1,5 @@
 @testset "Anthropic cache write cost follows the reported TTL" begin
-    model = "claude-sonnet-4-20250514"
+    model = "claude-sonnet-4-6"
     spec = PT.MODEL_REGISTRY[model]
     for (details, one_hour) in ((nothing, 0),
         ((; ephemeral_5m_input_tokens = 100, ephemeral_1h_input_tokens = 0), 0),

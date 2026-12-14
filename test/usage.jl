@@ -11,7 +11,7 @@ include("regressions/usage_alias_totals.jl")
 include("regressions/anthropic_usage_cost_aggregation.jl")
 
 @testset "Anthropic bills ordinary inputs, cache reads and writes independently" begin
-    model = "claude-sonnet-4-20250514"
+    model = "claude-sonnet-4-6"
     rate = PromptingTools.MODEL_REGISTRY[model].cost_of_token_prompt
     price(reads, writes) = extract_usage(AnthropicSchema(),
         (;
@@ -101,9 +101,9 @@ end
 
         # Priority 2: Model registry lookup (registered models use their schema)
         # Gemini models in registry have GoogleOpenAISchema → 90%
-        @test get_cache_discounts("gemini-2.5-flash").read_discount == 0.9
-        @test get_cache_discounts("gemini-1.5-pro-latest").read_discount == 0.9
-        @test get_cache_discounts("gemini-3-pro-preview").read_discount == 0.9
+        @test get_cache_discounts("gemini-3.8-flash").read_discount == 0.9
+        @test get_cache_discounts("gemini-3.6-flash").read_discount == 0.9
+        @test get_cache_discounts("gemini-4-hydrogen").read_discount == 0.95
     end
 
     @testset "Model name prefix matching (Priority 3)" begin
@@ -113,7 +113,7 @@ end
         @test discounts.write_premium == 0.0
 
         discounts = get_cache_discounts("claude")
-        @test discounts.read_discount == 0.9
+        @test discounts.read_discount == 0.95
         @test discounts.write_premium == 0.25
 
         # Prefix matching for unregistered models
@@ -301,7 +301,7 @@ end
             ),
             status = 200
         )
-        usage = extract_usage(schema, resp; model_id = "claude-sonnet-4-20250514")
+        usage = extract_usage(schema, resp; model_id = "claude-sonnet-4-6")
         @test usage.input_tokens == 100
         @test usage.output_tokens == 50
     end
@@ -318,7 +318,7 @@ end
             ),
             status = 200
         )
-        usage = extract_usage(schema, resp; model_id = "claude-sonnet-4-20250514")
+        usage = extract_usage(schema, resp; model_id = "claude-sonnet-4-6")
         @test usage.cache_read_tokens == 80
         @test usage.cache_write_tokens == 20
     end
@@ -391,7 +391,8 @@ end
 end
 
 @testset "GPT-6 long-input rates" begin
-    for model in ("gpt-6-sol", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-luna", "gpt61")
+    for model in ("gpt-6-sol", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-luna", "gpt61",
+        "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpta")
         spec = PromptingTools.MODEL_REGISTRY[model]
         input_rate, output_rate = spec.cost_of_token_prompt, spec.cost_of_token_generation
         read_rate = input_rate * (1 - get_cache_discounts(model).read_discount)
@@ -406,6 +407,13 @@ end
     end
     @test call_cost(300_000, 1, "custom"; cost_of_token_prompt = 1,
         cost_of_token_generation = 1) == 300_001
+end
+
+@testset "Claude Haiku 5.5 long-input rates" begin
+    @test call_cost(100_000, 20, "claudeh") ≈ 100_000 * 0.1e-6 + 20 * 0.5e-6
+    @test call_cost(100_001, 20, "claudeh") ≈ 100_001 * 0.5e-6 + 20 * 2.5e-6
+    @test call_cost_with_cache(99_000, 20, 5_000, 1_001, "claudeh"; cache_write_1h = 1) ≈
+          94_000 * 0.5e-6 + 5_000 * 0.05e-6 + 1_000 * 0.625e-6 + 1e-6 + 20 * 2.5e-6
 end
 
 @testset "extract_log_prob" begin

@@ -109,6 +109,17 @@ function create_response(schema::AbstractOpenAIResponseSchema, api_key::Abstract
         tools::Vector{<:Any} = [],
         api_kwargs::NamedTuple = NamedTuple(),
         kwargs...)
+    if model == "gpt-6-luna"
+        if haskey(api_kwargs, :max_tokens)
+            max_output_tokens = get(api_kwargs, :max_output_tokens, api_kwargs.max_tokens)
+            api_kwargs = merge(Base.structdiff(api_kwargs, (; max_tokens = nothing)),
+                (; max_output_tokens))
+        end
+        if !haskey(api_kwargs, :reasoning) &&
+           (haskey(api_kwargs, :temperature) || haskey(api_kwargs, :top_p))
+            api_kwargs = merge(api_kwargs, (; reasoning = (; effort = "none")))
+        end
+    end
     # Build the request body
     body = Dict{String, Any}(
         "model" => model,
@@ -159,6 +170,7 @@ end
     render(schema::AbstractOpenAIResponseSchema, messages::Vector{<:AbstractMessage};
            conversation::AbstractVector{<:AbstractMessage} = AbstractMessage[],
            no_system_message::Bool = false,
+           image_detail::AbstractString = "auto",
            kwargs...)
 
 Render messages for the OpenAI Responses API. Returns a NamedTuple with `input` and `instructions`
@@ -183,6 +195,7 @@ function render(schema::AbstractOpenAIResponseSchema,
         conversation::AbstractVector{<:AbstractMessage} = AbstractMessage[],
         previous_response_id::Union{Nothing, AbstractString} = nothing,
         no_system_message::Bool = false,
+        image_detail::AbstractString = "auto",
         kwargs...)
     # First, use NoSchema to process placeholders and organize messages
     processed = render(NoSchema(), messages; conversation, no_system_message, kwargs...)
@@ -201,10 +214,20 @@ function render(schema::AbstractOpenAIResponseSchema,
     for (index, msg) in enumerate(processed)
         if issystemmessage(msg)
             system_msg = msg
-        elseif isusermessage(msg)
+        elseif isusermessage(msg) || isusermessagewithimages(msg)
             !isnothing(server_prefix) && index <= server_prefix && continue
             has_user = true
-            push!(input_messages, Dict("role" => "user", "content" => msg.content))
+            content = if isusermessagewithimages(msg)
+                parts = Dict{String, Any}[Dict("type" => "input_text", "text" => msg.content)]
+                for url in msg.image_url
+                    push!(parts, Dict("type" => "input_image", "image_url" => url,
+                        "detail" => image_detail))
+                end
+                parts
+            else
+                msg.content
+            end
+            push!(input_messages, Dict("role" => "user", "content" => content))
         elseif isaimessage(msg)
             !isnothing(server_prefix) && index <= server_prefix && continue
             push!(input_messages, Dict("role" => "assistant", "content" => msg.content))
@@ -218,7 +241,8 @@ function render(schema::AbstractOpenAIResponseSchema,
         throw(ArgumentError("A UserMessage is required for the Responses API"))
     end
 
-    input = length(input_messages) == 1 ? only(input_messages)["content"] : input_messages
+    input = length(input_messages) == 1 && only(input_messages)["content"] isa AbstractString ?
+            only(input_messages)["content"] : input_messages
     instructions = isnothing(system_msg) ? nothing : system_msg.content
 
     return (; input, instructions)

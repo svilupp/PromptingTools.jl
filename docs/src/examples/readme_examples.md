@@ -15,7 +15,7 @@ but they differ in purpose:
 - `aiextract` is designed to extract structured data from the AI model's response and return them as a Julia struct (eg, if we provide `return_type=Food`, we get `ans.content isa Food`). You need to define the return type first and then provide it as a keyword argument.
 - `aiclassify` is designed to classify the input text into (or simply respond within) a set of discrete `choices` provided by the user. It can be very useful as an LLM Judge or a router for RAG systems, as it uses the "logit bias trick" and generates exactly 1 token. It returns `AIMessage` with field `:content`. Decoded `:content` is one of the provided `choices`, or `nothing` if the reply cannot be decoded (for example, an out-of-range index)
 - `aiscan` is for working with images and vision-enabled models (as an input), but it returns `AIMessage` with field `:content` containing the generated text (eg, `ans.content isa AbstractString`) similar to `aigenerate`.
-- `aiimage` is for generating images (eg, with OpenAI DALL-E 3). It returns a `DataMessage`, where the field `:content` might contain either the URL to download the image from or the Base64-encoded image depending on the user-provided kwarg `api_kwargs.response_format`.
+- `aiimage` generates images with OpenAI GPT Image. The returned `DataMessage` contains the Base64-encoded image in `msg.content[:b64_json]`.
 - `aitemplates` is a helper function to discover available templates and see their details (eg, `aitemplates("some keyword")` or `aitemplates(:AssistantAsk)`)
 
 If you're using a known `model`, you do NOT need to provide a `schema` (the first argument).
@@ -173,18 +173,18 @@ Pro tip: You can limit the number of concurrent tasks with the keyword `asyncmap
 
 ## Model Aliases
 
-Certain tasks require more powerful models. All user-facing functions have a keyword argument `model` that can be used to specify the model to be used. For example, you can use `model = "gpt-4-1106-preview"` to use the latest GPT-4 Turbo model. However, no one wants to type that!
+Use the `model` keyword to select a model by its API ID, such as `model = "gpt-6.3-astra"`, or by a registered alias.
 
-We offer a set of model aliases (eg, "gpt3", "gpt4", "gpt4t" -> the above GPT-4 Turbo, etc.) that can be used instead. 
+For example, `gpta` selects GPT-6.3 Astra and `gpt54m` selects GPT-5.4 mini.
 
 Each `ai...` call first looks up the provided model name in the dictionary `PromptingTools.MODEL_ALIASES`, so you can easily extend with your own aliases! 
 
 ```julia
 const PT = PromptingTools
-PT.MODEL_ALIASES["gpt4t"] = "gpt-4-1106-preview"
+PT.MODEL_ALIASES["myastra"] = "gpt-6.3-astra"
 ```
 
-These aliases also can be used as flags in the `@ai_str` macro, eg, `ai"What is the capital of France?"gpt4t` (GPT-4 Turbo has a knowledge cut-off in April 2023, so it's useful for more contemporary questions).
+Use model aliases as flags in the `@ai_str` macro, for example `ai"What is the capital of France?"gpta`.
 
 ## Embeddings
 
@@ -217,7 +217,7 @@ aiclassify("Is two plus two four?")
 System prompts and higher-quality models can be used for more complex tasks, including knowing when to defer to a human:
 
 ```julia
-aiclassify(:JudgeIsItTrue; it = "Is two plus three a vegetable on Mars?", model = "gpt4t") 
+aiclassify(:JudgeIsItTrue; it = "Is two plus three a vegetable on Mars?", model = "gpt4om")
 # unknown
 ```
 
@@ -302,7 +302,7 @@ With the `aiscan` function, you can interact with images as if they were text.
 
 You can simply describe a provided image:
 ```julia
-msg = aiscan("Describe the image"; image_path="julia.png", model="gpt4v")
+msg = aiscan("Describe the image"; image_path="julia.png", model="gpt4om")
 # [ Info: Tokens: 1141 @ Cost: \$0.0117 in 2.2 seconds
 # AIMessage("The image shows a logo consisting of the word "julia" written in lowercase")
 ```
@@ -313,7 +313,7 @@ Let's transcribe some SQL code from a screenshot (no more re-typing!), we use a 
 ```julia
 # Screenshot of some SQL code
 image_url = "https://www.sqlservercentral.com/wp-content/uploads/legacy/8755f69180b7ac7ee76a69ae68ec36872a116ad4/24622.png"
-msg = aiscan(:OCRTask; image_url, model="gpt4v", task="Transcribe the SQL code in the image.", api_kwargs=(; max_tokens=2500))
+msg = aiscan(:OCRTask; image_url, model="gpt4om", task="Transcribe the SQL code in the image.", api_kwargs=(; max_tokens=2500))
 
 # [ Info: Tokens: 362 @ Cost: \$0.0045 in 2.5 seconds
 # AIMessage("```sql
@@ -337,7 +337,7 @@ This module offers "lazy" counterparts to the `ai...` functions, so you can use 
 
 For example:
 ```julia
-out = AIGenerate("Say hi!"; model="gpt4t")
+out = AIGenerate("Say hi!"; model="gpt54m")
 run!(out)
 ```
 

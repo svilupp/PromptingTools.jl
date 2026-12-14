@@ -137,7 +137,7 @@ result = ai"What is `\$a+\$a`?"
 
 If you want to use a different model, eg, GPT-4, you can provide its alias as a flag:
 ```julia
-result = ai"What is `1.23 * 100 + 1`?"gpt4t
+result = ai"What is `1.23 * 100 + 1`?"gpt54m
 # AIMessage("The answer is 124.")
 ```
 """
@@ -171,7 +171,7 @@ ai"Say hi."
 # ... wait for reply and then react to it:
 
 # continue the conversation (notice that you can change the model, eg, to more powerful one for better answer)
-ai!"What do you think about that?"gpt4t
+ai!"What do you think about that?"gpt54m
 # AIMessage("Considering our previous discussion, I think that...")
 ```
 
